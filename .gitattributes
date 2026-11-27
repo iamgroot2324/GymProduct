@@ -1,0 +1,11 @@
+# Normalise line endings in the repository.
+* text=auto
+
+# Shell scripts run inside Linux containers and must keep LF endings,
+# otherwise bash fails with "$'\r': command not found" on Windows checkouts.
+*.sh text eol=lf
+Dockerfile text eol=lf
+
+# Windows-only scripts keep CRLF.
+*.ps1 text eol=crlf
+*.cmd text eol=crlf

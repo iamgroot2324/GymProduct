@@ -1,0 +1,284 @@
+# GymNexus AI
+
+Multi-tenant gym management SaaS. Gyms register independently and manage their own data;
+one secure FastAPI backend serves the Next.js web dashboard and the Expo mobile app.
+
+**Status:** Milestone 1 — authentication & gym onboarding — implemented and tested.
+See [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) for the roadmap
+(members, payments, attendance, trainers, AI receptionist, analytics, SaaS billing).
+
+## Repository layout
+
+```
+backend/              FastAPI API (Python 3.12+), SQLAlchemy 2 async, Alembic, pytest
+  app/core/           settings, security (Argon2id, JWT), RBAC, errors, rate limiting
+  app/models/         SQLAlchemy models          app/schemas/   Pydantic request/response models
+  app/services/       business logic             app/api/       routers + auth/tenant dependencies
+  alembic/            migrations (incl. PostgreSQL row-level-security policies)
+  tests/              unit + integration tests (real PostgreSQL + Redis)
+  scripts/smoke_test.py  end-to-end check against a running API
+web/                  Next.js 16 + TypeScript + Tailwind dashboard
+mobile/               React Native + Expo (expo-router) app
+packages/api-client/  shared TypeScript API contract + client used by web and mobile
+infra/postgres/init/  first-boot script: least-privileged app role + test database
+docs/                 implementation plan
+docker-compose.yml    PostgreSQL 17, Redis 7.4, Mailpit (dev SMTP), migrate job, API
+```
+
+## Prerequisites
+
+| Tool | Version | Notes |
+|---|---|---|
+| Docker Desktop | recent | runs PostgreSQL, Redis and Mailpit |
+| Python | 3.12+ (3.13 recommended) | backend |
+| Node.js | 20.19+ (tested with 26.13 LTS) | web and mobile (Expo needs 20.19+) |
+
+## Quick start
+
+All commands start from the repository root. Windows commands are for **PowerShell**.
+
+### 1. Configure environment
+
+```powershell
+# Windows
+Copy-Item .env.example .env
+```
+```bash
+# macOS / Linux
+cp .env.example .env
+```
+
+Edit `.env` and replace every `change-me` value:
+
+```bash
+python -c "import secrets; print(secrets.token_urlsafe(64))"   # JWT_SECRET_KEY
+python -c "import secrets; print(secrets.token_hex(24))"       # database passwords (URL-safe)
+```
+
+The two PostgreSQL passwords appear twice — in `POSTGRES_PASSWORD` / `POSTGRES_APP_PASSWORD`
+and inside `MIGRATION_DATABASE_URL` / `DATABASE_URL` — and must match.
+
+### 2. Start infrastructure
+
+```bash
+docker compose up -d postgres redis mailpit
+```
+
+On first start, `infra/postgres/init/10-app-role-and-test-db.sh` creates the runtime role
+`gymnexus_app` (not a superuser, no `BYPASSRLS`) and the `gymnexus_test` database.
+Mailpit shows sent emails at <http://localhost:8025>.
+
+### 3. Backend
+
+```powershell
+# Windows
+cd backend
+py -3.13 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install --upgrade pip
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+.\.venv\Scripts\alembic.exe upgrade head
+.\.venv\Scripts\python.exe -m uvicorn app.main:create_app --factory --reload --host 127.0.0.1 --port 8000
+```
+```bash
+# macOS / Linux
+cd backend
+python3 -m venv .venv
+source .venv/bin/activate
+pip install --upgrade pip && pip install -r requirements-dev.txt
+alembic upgrade head
+uvicorn app.main:create_app --factory --reload --host 127.0.0.1 --port 8000
+```
+
+- Liveness: <http://localhost:8000/api/v1/health> · Readiness: <http://localhost:8000/api/v1/health/ready>
+- Interactive API docs: <http://localhost:8000/api/v1/docs>
+
+(On Windows you may instead activate the venv with `.\.venv\Scripts\Activate.ps1`; if the
+execution policy blocks it, keep using the explicit `.venv\Scripts\...` paths above.)
+
+### 4. Web dashboard
+
+```powershell
+# Windows
+cd web
+npm install
+Copy-Item .env.example .env.local
+npm run dev
+```
+```bash
+# macOS / Linux
+cd web
+npm install
+cp .env.example .env.local
+npm run dev
+```
+
+Open <http://localhost:3000>. `npm install` links `packages/api-client` automatically.
+Keep the API host name consistent with the page (`localhost` for both) so the browser treats
+them as the same site and sends the refresh cookie.
+
+### 5. Mobile app
+
+See [mobile/README.md](mobile/README.md) (Expo; Android emulator, iOS simulator or Expo Go).
+
+### Alternative: API in Docker
+
+```bash
+docker compose up -d --build     # postgres, redis, mailpit, migrate (one-shot), api on :8000
+```
+
+### Verify a running system
+
+```powershell
+# Windows (from backend/)
+.\.venv\Scripts\python.exe scripts\smoke_test.py --api http://127.0.0.1:8000 --mailpit http://127.0.0.1:8025
+```
+```bash
+# macOS / Linux (from backend/, venv active)
+python scripts/smoke_test.py --api http://127.0.0.1:8000 --mailpit http://127.0.0.1:8025
+```
+
+The smoke test registers two owners, onboards two gyms, invites and accepts a trainer
+(checking email delivery in Mailpit), verifies RBAC and cross-tenant denial, refreshes a web
+session via cookie and logs out. It creates uniquely named accounts — development only.
+
+## Tests and quality checks
+
+Integration tests use the real PostgreSQL and Redis from docker compose (the test database
+must be named `*_test`; the suite refuses anything else because it truncates tables).
+
+```powershell
+# Windows (from backend/)
+.\.venv\Scripts\python.exe -m pytest
+.\.venv\Scripts\ruff.exe check .
+.\.venv\Scripts\ruff.exe format --check .
+.\.venv\Scripts\mypy.exe app alembic/env.py
+.\.venv\Scripts\alembic.exe check          # models and migrations are in sync
+```
+```bash
+# macOS / Linux (from backend/, venv active)
+pytest && ruff check . && ruff format --check . && mypy app alembic/env.py && alembic check
+```
+```bash
+# Web (from web/)
+npm run typecheck && npm run lint && npm run build
+```
+
+Override test connections with `TEST_DATABASE_URL`, `TEST_MIGRATION_DATABASE_URL` and
+`TEST_REDIS_URL` (defaults derive from `.env`, using database `gymnexus_test` and Redis db 15).
+
+## Environment variables
+
+Backend variables (root `.env`; real environment variables take precedence):
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `ENVIRONMENT` | `development` | `production` enables strict checks (secure cookies, no placeholder secrets, HSTS, fails if the DB role bypasses RLS) |
+| `DATABASE_URL` | — (required) | `postgresql+asyncpg://` URL of the **runtime** role (`gymnexus_app`) |
+| `MIGRATION_DATABASE_URL` | — | URL of the schema-owner role, used only by Alembic |
+| `REDIS_URL` | `redis://localhost:6379/0` | rate limiting |
+| `JWT_SECRET_KEY` | — (required) | ≥ 32 random characters |
+| `JWT_ISSUER` / `JWT_AUDIENCE` | `gymnexus-api` / `gymnexus-clients` | JWT claims, validated on every request |
+| `ACCESS_TOKEN_TTL_MINUTES` | `15` | access-token lifetime |
+| `REFRESH_TOKEN_TTL_DAYS` | `14` | refresh-token lifetime (each rotation issues a new one) |
+| `SESSION_ABSOLUTE_TTL_DAYS` | `30` | hard limit for a session regardless of rotation |
+| `REFRESH_COOKIE_SECURE` | `true` | must be `true` over HTTPS / in production |
+| `REFRESH_COOKIE_SAMESITE` / `REFRESH_COOKIE_DOMAIN` | `lax` / empty | web refresh cookie attributes |
+| `CORS_ORIGINS` | `http://localhost:3000` | comma-separated browser origins (no `*`) |
+| `WEB_APP_URL` | `http://localhost:3000` | used to build invitation links |
+| `INVITATION_TTL_HOURS` | `72` | invitation expiry |
+| `RATE_LIMIT_ENABLED` and `RATE_LIMIT_*` | see `.env.example` | `<count>/<period>`, e.g. `10/minute`, `5/15minutes` |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_STARTTLS`, `SMTP_SSL`, `EMAIL_FROM` | email disabled when `SMTP_HOST` is empty | invitation emails |
+| `ENABLE_API_DOCS`, `LOG_LEVEL` | `true`, `INFO` | Swagger UI, logging |
+
+Docker compose also reads `POSTGRES_DB`, `POSTGRES_TEST_DB`, `POSTGRES_USER`,
+`POSTGRES_PASSWORD`, `POSTGRES_APP_USER`, `POSTGRES_APP_PASSWORD`.
+Web: `NEXT_PUBLIC_API_URL` (`web/.env.local`). Mobile: `EXPO_PUBLIC_API_URL` (`mobile/.env`).
+
+## API (v1)
+
+All endpoints are under `/api/v1`. Errors always use
+`{"error": {"code", "message", "details", "request_id"}}`; clients branch on `code`.
+
+| Method & path | Auth | Permission | Description |
+|---|---|---|---|
+| `GET /health` · `GET /health/ready` | – | – | liveness · readiness (database + Redis) |
+| `POST /auth/register` | – | – | create account, returns tokens (rate limited) |
+| `POST /auth/login` | – | – | sign in (rate limited per IP and per account) |
+| `POST /auth/refresh` | refresh token | – | rotate tokens; reuse of an old token revokes the session |
+| `POST /auth/logout` · `POST /auth/logout-all` | bearer | – | revoke this session · every session |
+| `GET /auth/me` | bearer | – | user, gym memberships (role + permissions), owned organization |
+| `POST /onboarding` | bearer | – | create organization + first gym; caller becomes owner |
+| `GET /gyms` | bearer | – | gyms the caller belongs to |
+| `GET /gyms/{gym_id}` · `PATCH /gyms/{gym_id}` | bearer | `gym:read` · `gym:update` | gym profile |
+| `GET /gyms/{gym_id}/staff` | bearer | `staff:read` | team list (paginated) |
+| `PATCH` · `DELETE /gyms/{gym_id}/staff/{membership_id}` | bearer | `staff:manage` | change role/suspend · remove (role hierarchy applies) |
+| `POST` · `GET /gyms/{gym_id}/invitations` | bearer | `staff:invite` | invite (link returned once, emailed if SMTP configured) · list (`?status=`) |
+| `POST /gyms/{gym_id}/invitations/{id}/revoke` | bearer | `staff:invite` | revoke a pending invitation |
+| `POST /invitations/preview` | – | – | invitation details for a token (rate limited) |
+| `POST /invitations/accept` | bearer | – | accept; signed-in email must match the invitation |
+| `GET /gyms/{gym_id}/audit-logs` | bearer | `audit:read` | security/admin events, newest first |
+
+**Token transport.** Send `X-Client-Type: mobile` to receive the refresh token in the JSON
+body (store it in the device keystore). Web clients (default) get it as an HttpOnly cookie
+scoped to `/api/v1/auth` and should keep the access token in memory only.
+
+### Roles and permissions
+
+| Permission | Owner | Manager | Receptionist | Trainer |
+|---|:-:|:-:|:-:|:-:|
+| `gym:read` | ✓ | ✓ | ✓ | ✓ |
+| `gym:update` | ✓ | ✓ | | |
+| `staff:read` | ✓ | ✓ | ✓ | |
+| `staff:invite` / `staff:manage` | ✓ | ✓ | | |
+| `audit:read` | ✓ | ✓ | | |
+
+Owners can invite/manage managers, receptionists and trainers; managers can invite/manage
+receptionists and trainers. Nobody can change their own role, and owners cannot be modified
+through staff endpoints. A `member` role (gym customers) is reserved for Milestone 2.
+
+## Security model
+
+- **Passwords:** Argon2id (argon2-cffi), hashed in a worker thread; login timing and messages
+  are identical for unknown emails and wrong passwords. Policy: 10–128 chars, a letter and a digit.
+- **Tokens:** 15-minute HS256 access JWTs carrying only user id and session id (issuer,
+  audience, type and expiry validated). Refresh tokens are 256-bit random values stored as
+  SHA-256 digests, single-use (rotation), with reuse detection that revokes the whole session,
+  and an absolute session lifetime. Every request re-checks the session, so logout is immediate.
+- **Tenant isolation, layer 1:** the `gym_id` in a URL is only a selector. Access requires the
+  caller's active membership row (otherwise **404**, so other gyms cannot be probed); the role's
+  permissions decide the rest (**403**). Record ids are always looked up within the resolved gym.
+- **Tenant isolation, layer 2:** PostgreSQL row-level security on all tenant tables. The API
+  connects as `gymnexus_app` (no superuser, no `BYPASSRLS`, not the table owner) and sets
+  transaction-local `app.current_user_id` / `app.current_gym_id`; the audit log is append-only.
+  The API warns at startup (and refuses to start in production) if its role could bypass RLS.
+- **Abuse controls:** Redis rate limits on register, login (per IP and per account), refresh,
+  invitation lookup and creation; identifiers are hashed before use as Redis keys.
+- **Audit log:** registrations, logins (incl. failures), logouts, token reuse, onboarding, gym
+  updates and every staff/invitation change, written in the same transaction as the change.
+- **Privacy:** no secrets or submitted values in error messages or logs (emails are masked in
+  logs); the audit API omits IP addresses and user agents.
+- **HTTP:** explicit CORS origins with credentials, security headers on API and web responses,
+  `Cache-Control: no-store` on API responses, `Referrer-Policy: no-referrer` on web pages
+  (invitation links carry a token).
+
+## Troubleshooting
+
+- **Slow or failing connections on Windows:** use `127.0.0.1` rather than `localhost` in
+  `DATABASE_URL`/`REDIS_URL`; Docker publishes IPv4 only and `localhost` may resolve to IPv6 first.
+- **Web app shows you as signed out after login:** open the web app and API on the same host
+  name (both `localhost`, or both `127.0.0.1` with `NEXT_PUBLIC_API_URL` and `CORS_ORIGINS` updated).
+- **Changed database passwords in `.env`:** the init script only runs on an empty volume.
+  Recreate it with `docker compose down -v` (deletes local data), then `docker compose up -d`.
+- **Using your own PostgreSQL instead of Docker:** as a superuser, create the roles and
+  privileges that the init script creates (see `infra/postgres/init/10-app-role-and-test-db.sh`)
+  for both databases, then run the migrations as the owner role.
+
+## Milestone 1 limitations / next steps
+
+- No email verification or password reset yet (planned with SaaS administration, M5).
+- One organization per owner account and one gym per organization at onboarding; adding
+  branches to an organization is planned (M5).
+- Expired sessions, refresh tokens and invitations are not purged yet; a Celery Beat cleanup
+  job arrives with background jobs (M3).
+- Rate limiting fails open if Redis is unavailable (readiness reports it).
+- Web route protection is client-side UX; all authorization is enforced by the API.

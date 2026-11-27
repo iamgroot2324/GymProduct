@@ -1,0 +1,63 @@
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+from enum import StrEnum
+from typing import TYPE_CHECKING, Any
+
+from sqlalchemy import ForeignKey, Index, String, text
+from sqlalchemy.dialects.postgresql import INET
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.db.base import Base, UUIDPrimaryKeyMixin, utcnow
+
+if TYPE_CHECKING:
+    from app.models.gym import Gym
+    from app.models.user import User
+
+
+class AuditAction(StrEnum):
+    USER_REGISTERED = "auth.user_registered"
+    LOGIN_SUCCEEDED = "auth.login_succeeded"
+    LOGIN_FAILED = "auth.login_failed"
+    LOGOUT = "auth.logout"
+    LOGOUT_ALL = "auth.logout_all"
+    REFRESH_TOKEN_REUSE_DETECTED = "auth.refresh_token_reuse_detected"  # noqa: S105 - event name
+    ORGANIZATION_CREATED = "organization.created"
+    GYM_CREATED = "gym.created"
+    GYM_UPDATED = "gym.updated"
+    STAFF_INVITED = "staff.invited"
+    STAFF_INVITATION_REVOKED = "staff.invitation_revoked"
+    STAFF_INVITATION_ACCEPTED = "staff.invitation_accepted"
+    STAFF_UPDATED = "staff.updated"
+    STAFF_REMOVED = "staff.removed"
+
+
+class AuditLog(UUIDPrimaryKeyMixin, Base):
+    """Append-only security/audit trail.
+
+    RLS lets the runtime role INSERT and (for its current gym) SELECT, but never UPDATE or
+    DELETE. `details` must never contain secrets (passwords, tokens, hashes).
+    Every column has a client-side default so inserts never need RETURNING.
+    """
+
+    __tablename__ = "audit_logs"
+    __table_args__ = (Index("ix_audit_logs_gym_id_occurred_at", "gym_id", "occurred_at"),)
+
+    occurred_at: Mapped[datetime] = mapped_column(default=utcnow)
+    actor_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), index=True
+    )
+    gym_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("gyms.id", ondelete="CASCADE"))
+    action: Mapped[str] = mapped_column(String(100), index=True)
+    target_type: Mapped[str | None] = mapped_column(String(50))
+    target_id: Mapped[str | None] = mapped_column(String(64))
+    ip_address: Mapped[str | None] = mapped_column(INET)
+    user_agent: Mapped[str | None] = mapped_column(String(512))
+    request_id: Mapped[str | None] = mapped_column(String(64))
+    details: Mapped[dict[str, Any]] = mapped_column(
+        default=dict, server_default=text("'{}'::jsonb")
+    )
+
+    actor: Mapped[User | None] = relationship(lazy="raise")
+    gym: Mapped[Gym | None] = relationship(lazy="raise")

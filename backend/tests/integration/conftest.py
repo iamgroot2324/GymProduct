@@ -1,0 +1,77 @@
+from __future__ import annotations
+
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import AsyncExitStack
+from typing import Any
+
+import pytest
+import pytest_asyncio
+from alembic import command
+from alembic.config import Config
+from asgi_lifespan import LifespanManager
+from fastapi import FastAPI
+from httpx import ASGITransport, AsyncClient
+from redis.asyncio import Redis
+from sqlalchemy import text
+
+from app.core.config import BACKEND_DIR
+from app.main import create_app
+from tests.integration.helpers import owner_engine
+from tests.settings import OWNER_DATABASE_URL, REDIS_URL, make_settings
+
+_TABLES = (
+    "audit_logs",
+    "refresh_tokens",
+    "auth_sessions",
+    "staff_invitations",
+    "gym_memberships",
+    "gyms",
+    "organizations",
+    "users",
+)
+
+ApiFactory = Callable[..., Awaitable[tuple[FastAPI, AsyncClient]]]
+
+
+@pytest.fixture(scope="session", autouse=True)
+def migrated_database() -> None:
+    """Rebuild the test schema from migrations once per run (exercises downgrade too)."""
+    config = Config(str(BACKEND_DIR / "alembic.ini"))
+    config.attributes["database_url"] = OWNER_DATABASE_URL
+    config.attributes["configure_logging"] = False
+    command.downgrade(config, "base")
+    command.upgrade(config, "head")
+
+
+@pytest_asyncio.fixture(autouse=True)
+async def clean_state() -> AsyncIterator[None]:
+    engine = owner_engine()
+    async with engine.begin() as connection:
+        await connection.execute(text(f"TRUNCATE {', '.join(_TABLES)} CASCADE"))
+    await engine.dispose()
+    redis = Redis.from_url(REDIS_URL)
+    await redis.flushdb()
+    await redis.aclose()
+    yield
+
+
+@pytest_asyncio.fixture
+async def make_api() -> AsyncIterator[ApiFactory]:
+    """Build an app (with its own settings overrides) and a client bound to it."""
+    async with AsyncExitStack() as stack:
+
+        async def factory(**overrides: Any) -> tuple[FastAPI, AsyncClient]:
+            app = create_app(make_settings(**overrides))
+            manager = await stack.enter_async_context(LifespanManager(app))
+            client = await stack.enter_async_context(
+                AsyncClient(transport=ASGITransport(app=manager.app), base_url="http://testserver")
+            )
+            return app, client
+
+        yield factory
+
+
+@pytest_asyncio.fixture
+async def client(make_api: ApiFactory) -> AsyncClient:
+    _, api_client = await make_api()
+    return api_client

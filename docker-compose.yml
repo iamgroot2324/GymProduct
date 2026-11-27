@@ -1,0 +1,87 @@
+# GymNexus AI - local development stack.
+#
+#   Infrastructure only (run the API on your machine):
+#     docker compose up -d postgres redis mailpit
+#   Full stack including the API container:
+#     docker compose up -d --build
+#
+# Values come from the repository-root `.env` file (copy `.env.example`).
+# All ports are bound to 127.0.0.1 so services are not exposed on your LAN.
+name: gymnexus
+
+x-backend-env: &backend-env
+  # Inside the compose network, services are reached by service name.
+  DATABASE_URL: postgresql+asyncpg://${POSTGRES_APP_USER:-gymnexus_app}:${POSTGRES_APP_PASSWORD}@postgres:5432/${POSTGRES_DB:-gymnexus}
+  MIGRATION_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-gymnexus_owner}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-gymnexus}
+  REDIS_URL: redis://redis:6379/0
+  SMTP_HOST: mailpit
+  SMTP_PORT: "1025"
+
+services:
+  postgres:
+    image: postgres:17.12-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-gymnexus}
+      POSTGRES_USER: ${POSTGRES_USER:-gymnexus_owner}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_APP_USER: ${POSTGRES_APP_USER:-gymnexus_app}
+      POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:?Set POSTGRES_APP_PASSWORD in .env}
+      POSTGRES_TEST_DB: ${POSTGRES_TEST_DB:-gymnexus_test}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: redis:7.4.12-alpine
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # Local SMTP catcher: emails sent by the API appear at http://localhost:8025
+  mailpit:
+    image: axllent/mailpit:v1.34.0
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
+
+  # One-shot job: applies Alembic migrations as the schema owner, then exits.
+  migrate:
+    build: ./backend
+    command: ["alembic", "upgrade", "head"]
+    env_file: .env
+    environment: *backend-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    build: ./backend
+    restart: unless-stopped
+    env_file: .env
+    environment: *backend-env
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+
+volumes:
+  postgres-data:
