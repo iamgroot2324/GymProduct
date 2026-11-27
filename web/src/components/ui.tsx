@@ -3,6 +3,7 @@ import type {
   InputHTMLAttributes,
   ReactNode,
   SelectHTMLAttributes,
+  TextareaHTMLAttributes,
 } from "react";
 
 export function cx(...classes: Array<string | false | null | undefined>): string {
@@ -238,5 +239,72 @@ export function Badge({ tone = "neutral", children }: { tone?: keyof typeof badg
     <span className={cx("inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium", badgeTones[tone])}>
       {children}
     </span>
+  );
+}
+
+// --- Milestone 2 additions -------------------------------------------------------------------
+
+interface TextAreaFieldProps extends TextareaHTMLAttributes<HTMLTextAreaElement> {
+  label: string;
+  name: string;
+  error?: string;
+  hint?: string;
+}
+
+export function TextAreaField({ label, error, hint, id, name, className, ...props }: TextAreaFieldProps) {
+  const fieldId = id ?? name;
+  return (
+    <FieldShell id={fieldId} label={label} error={error} hint={hint}>
+      <textarea
+        id={fieldId}
+        name={name}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={describedBy(fieldId, error, hint)}
+        className={cx(fieldClasses(error), "min-h-24", className)}
+        {...props}
+      />
+    </FieldShell>
+  );
+}
+
+export function Pagination({ total, limit, offset, onChange }: {
+  total: number;
+  limit: number;
+  offset: number;
+  onChange: (offset: number) => void;
+}) {
+  if (total <= limit) return null;
+  const from = offset + 1;
+  const to = Math.min(offset + limit, total);
+  return (
+    <nav aria-label="Pagination" className="flex items-center justify-between gap-3 text-sm">
+      <span className="text-zinc-600 dark:text-zinc-400">
+        {from}–{to} of {total}
+      </span>
+      <div className="flex gap-2">
+        <Button variant="secondary" disabled={offset === 0} onClick={() => onChange(Math.max(0, offset - limit))}>
+          Previous
+        </Button>
+        <Button variant="secondary" disabled={to >= total} onClick={() => onChange(offset + limit)}>
+          Next
+        </Button>
+      </div>
+    </nav>
+  );
+}
+
+export function StatCard({ label, value, hint, tone = "neutral" }: {
+  label: string;
+  value: number | string | undefined;
+  hint?: string;
+  tone?: "neutral" | "green" | "amber" | "red";
+}) {
+  const accent = { neutral: "", green: "text-emerald-700 dark:text-emerald-400", amber: "text-amber-700 dark:text-amber-400", red: "text-red-700 dark:text-red-400" }[tone];
+  return (
+    <div className="rounded-xl border border-zinc-200 bg-white p-5 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
+      <p className="text-sm text-zinc-600 dark:text-zinc-400">{label}</p>
+      <p className={cx("mt-1 text-3xl font-bold tabular-nums", accent)}>{value ?? "—"}</p>
+      {hint && <p className="mt-1 text-xs text-zinc-500">{hint}</p>}
+    </div>
   );
 }

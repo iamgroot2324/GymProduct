@@ -19,6 +19,10 @@ npm run typecheck && npm run lint && npm run build
 | `/onboarding` | signed in | create organization + first gym (you become owner) |
 | `/invite?token=…` | public, accept requires sign-in | preview and accept a staff invitation |
 | `/dashboard` | gym member | overview, your role and permissions |
+| `/dashboard/members` | `members:read` | statistics, search, filters, pagination |
+| `/dashboard/members/new` | `members:create` | register a member |
+| `/dashboard/members/[memberId]` | `members:read` (actions per permission) | profile, photo, edit, status, assign plan with expiry preview, renew/cancel, history |
+| `/dashboard/plans` | `plans:read` (`plans:manage` to edit) | plan cards, create/edit with presets, activate/deactivate |
 | `/dashboard/staff` | `staff:read` (invite/manage per role) | team, invitations |
 | `/dashboard/settings` | `gym:update` | gym profile |
 | `/dashboard/audit` | `audit:read` | audit log |

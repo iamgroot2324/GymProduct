@@ -4,7 +4,7 @@ import uuid
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
-from sqlalchemy import CheckConstraint, ForeignKey, String
+from sqlalchemy import CheckConstraint, ForeignKey, String, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
@@ -48,5 +48,9 @@ class Gym(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     status: Mapped[str] = mapped_column(
         String(20), default=GymStatus.ACTIVE.value, server_default=GymStatus.ACTIVE.value
     )
+
+    # Last member number issued in this gym; incremented atomically (UPDATE ... RETURNING)
+    # to generate member codes M00001, M00002, ... without races.
+    member_seq: Mapped[int] = mapped_column(default=0, server_default=text("0"))
 
     organization: Mapped[Organization] = relationship(lazy="raise")

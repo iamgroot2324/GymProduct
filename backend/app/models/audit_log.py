@@ -31,6 +31,18 @@ class AuditAction(StrEnum):
     STAFF_INVITATION_ACCEPTED = "staff.invitation_accepted"
     STAFF_UPDATED = "staff.updated"
     STAFF_REMOVED = "staff.removed"
+    MEMBER_CREATED = "member.created"
+    MEMBER_UPDATED = "member.updated"
+    MEMBER_STATUS_CHANGED = "member.status_changed"
+    MEMBER_PHOTO_UPDATED = "member.photo_updated"
+    MEMBER_PHOTO_REMOVED = "member.photo_removed"
+    PLAN_CREATED = "plan.created"
+    PLAN_UPDATED = "plan.updated"
+    PLAN_ACTIVATED = "plan.activated"
+    PLAN_DEACTIVATED = "plan.deactivated"
+    SUBSCRIPTION_CREATED = "subscription.created"
+    SUBSCRIPTION_RENEWED = "subscription.renewed"
+    SUBSCRIPTION_CANCELLED = "subscription.cancelled"
 
 
 class AuditLog(UUIDPrimaryKeyMixin, Base):

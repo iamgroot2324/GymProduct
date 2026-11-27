@@ -13,7 +13,18 @@ export type Permission =
   | "staff:read"
   | "staff:invite"
   | "staff:manage"
-  | "audit:read";
+  | "audit:read"
+  | "members:read"
+  | "members:read_contact"
+  | "members:create"
+  | "members:update"
+  | "members:manage_status"
+  | "members:notes"
+  | "plans:read"
+  | "plans:manage"
+  | "subscriptions:read"
+  | "subscriptions:create"
+  | "subscriptions:cancel";
 export type GymStatus = "active" | "suspended";
 export type MembershipStatus = "active" | "suspended";
 export type InvitationStatus = "pending" | "accepted" | "revoked" | "expired";

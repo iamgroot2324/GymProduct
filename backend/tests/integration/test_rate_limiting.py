@@ -2,8 +2,17 @@
 
 from __future__ import annotations
 
+import pytest
+
 from tests.integration.conftest import ApiFactory
 from tests.integration.helpers import API, PASSWORD, error_code, login, register
+
+
+@pytest.fixture(autouse=True)
+def frozen_rate_limit_clock(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The limiter uses fixed windows; freeze its clock mid-window so a test never
+    straddles a window boundary (which made these tests flaky)."""
+    monkeypatch.setattr("app.core.rate_limit._now", lambda: 1_800_000_030.0)
 
 
 async def test_login_is_rate_limited_per_ip(make_api: ApiFactory) -> None:

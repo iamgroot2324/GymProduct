@@ -168,3 +168,20 @@ StaffReader = Annotated[GymContext, Depends(require_permission(Permission.STAFF_
 StaffInviter = Annotated[GymContext, Depends(require_permission(Permission.STAFF_INVITE))]
 StaffManager = Annotated[GymContext, Depends(require_permission(Permission.STAFF_MANAGE))]
 AuditReader = Annotated[GymContext, Depends(require_permission(Permission.AUDIT_READ))]
+MembersReader = Annotated[GymContext, Depends(require_permission(Permission.MEMBERS_READ))]
+MembersCreator = Annotated[GymContext, Depends(require_permission(Permission.MEMBERS_CREATE))]
+MembersEditor = Annotated[GymContext, Depends(require_permission(Permission.MEMBERS_UPDATE))]
+MemberStatusManager = Annotated[
+    GymContext, Depends(require_permission(Permission.MEMBERS_MANAGE_STATUS))
+]
+PlansReader = Annotated[GymContext, Depends(require_permission(Permission.PLANS_READ))]
+PlansManager = Annotated[GymContext, Depends(require_permission(Permission.PLANS_MANAGE))]
+SubscriptionsReader = Annotated[
+    GymContext, Depends(require_permission(Permission.SUBSCRIPTIONS_READ))
+]
+SubscriptionsCreator = Annotated[
+    GymContext, Depends(require_permission(Permission.SUBSCRIPTIONS_CREATE))
+]
+SubscriptionsCanceller = Annotated[
+    GymContext, Depends(require_permission(Permission.SUBSCRIPTIONS_CANCEL))
+]

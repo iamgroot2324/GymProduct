@@ -3,7 +3,9 @@
 Multi-tenant gym management SaaS. Gyms register independently and manage their own data;
 one secure FastAPI backend serves the Next.js web dashboard and the Expo mobile app.
 
-**Status:** Milestone 1 — authentication & gym onboarding — implemented and tested.
+**Status:** Milestone 1 (authentication & gym onboarding) and Milestone 2 (member management,
+membership plans and subscriptions) are implemented and tested.
+Database schema, RLS and money/date rules: [docs/DATABASE.md](docs/DATABASE.md).
 See [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) for the roadmap
 (members, payments, attendance, trainers, AI receptionist, analytics, SaaS billing).
 
@@ -217,6 +219,25 @@ All endpoints are under `/api/v1`. Errors always use
 | `POST /invitations/preview` | – | – | invitation details for a token (rate limited) |
 | `POST /invitations/accept` | bearer | – | accept; signed-in email must match the invitation |
 | `GET /gyms/{gym_id}/audit-logs` | bearer | `audit:read` | security/admin events, newest first |
+| `GET /gyms/{gym_id}/members/stats` | bearer | `members:read` | totals, active/inactive/suspended, new this month, current/expired memberships, active subscriptions |
+| `GET /gyms/{gym_id}/members` | bearer | `members:read` | list; `q` (name, code; email/phone only with `members:read_contact`), `status`, `joined_from`, `joined_to`, `membership` (active/expired/none), `sort`, `limit`, `offset` |
+| `POST /gyms/{gym_id}/members` | bearer | `members:create` | register (code auto-generated or custom; `notes` needs `members:notes`) |
+| `GET` · `PATCH /gyms/{gym_id}/members/{member_id}` | bearer | `members:read` · `members:update` | details (contact/notes redacted per role) · partial update |
+| `POST /gyms/{gym_id}/members/{member_id}/status` | bearer | `members:manage_status` | `active` / `inactive` / `suspended` with optional reason |
+| `PUT` · `GET` · `DELETE /gyms/{gym_id}/members/{member_id}/photo` | bearer | `members:update` · `members:read` · `members:update` | profile photo (multipart `file`; JPEG/PNG/WebP, max 2 MB, content-sniffed) |
+| `GET` · `POST /gyms/{gym_id}/members/{member_id}/subscriptions` | bearer | `subscriptions:read` · `subscriptions:create` | history (newest first) · assign a plan (`plan_id`, `start_date`, `discount_amount`) |
+| `GET /gyms/{gym_id}/plans/templates` | bearer | `plans:read` | presets: monthly, quarterly, half-yearly, yearly |
+| `GET` · `POST /gyms/{gym_id}/plans` | bearer | `plans:read` · `plans:manage` | list (`q`, `is_active`, `duration_unit`, `sort`) · create |
+| `GET` · `PATCH /gyms/{gym_id}/plans/{plan_id}` | bearer | `plans:read` · `plans:manage` | details · update (existing subscriptions keep their terms) |
+| `POST /gyms/{gym_id}/plans/{plan_id}/activate` · `/deactivate` | bearer | `plans:manage` | inactive plans cannot be sold |
+| `GET /gyms/{gym_id}/plans/{plan_id}/quote` | bearer | `plans:read` | expiry date, grace end and final amount for `start_date` / `discount_amount` |
+| `GET /gyms/{gym_id}/subscriptions` | bearer | `subscriptions:read` | all subscriptions; `status` (upcoming/active/grace/expired/cancelled), `plan_id`, `expiring_within_days` |
+| `GET /gyms/{gym_id}/subscriptions/{id}` | bearer | `subscriptions:read` | details |
+| `POST /gyms/{gym_id}/subscriptions/{id}/renew` | bearer | `subscriptions:create` | new subscription after the current one (same plan by default) |
+| `POST /gyms/{gym_id}/subscriptions/{id}/cancel` | bearer | `subscriptions:cancel` | cancel upcoming/current (`reason` required) |
+
+**Money** is exchanged as decimal strings with 2 places (`"1499.99"`) and stored as
+`NUMERIC(12,2)`; it is never a float. Subscriptions are created `unpaid`.
 
 **Token transport.** Send `X-Client-Type: mobile` to receive the refresh token in the JSON
 body (store it in the device keystore). Web clients (default) get it as an HttpOnly cookie
@@ -231,10 +252,20 @@ scoped to `/api/v1/auth` and should keep the access token in memory only.
 | `staff:read` | ✓ | ✓ | ✓ | |
 | `staff:invite` / `staff:manage` | ✓ | ✓ | | |
 | `audit:read` | ✓ | ✓ | | |
+| `members:read` | ✓ | ✓ | ✓ | ✓ (limited view) |
+| `members:read_contact` (email, phone, address) | ✓ | ✓ | ✓ | |
+| `members:create` / `members:update` | ✓ | ✓ | ✓ | |
+| `members:manage_status` / `members:notes` | ✓ | ✓ | | |
+| `plans:read` | ✓ | ✓ | ✓ | ✓ |
+| `plans:manage` | ✓ | ✓ | | |
+| `subscriptions:read` / `subscriptions:create` | ✓ | ✓ | ✓ | |
+| `subscriptions:cancel` | ✓ | ✓ | | |
 
 Owners can invite/manage managers, receptionists and trainers; managers can invite/manage
 receptionists and trainers. Nobody can change their own role, and owners cannot be modified
-through staff endpoints. A `member` role (gym customers) is reserved for Milestone 2.
+through staff endpoints. Trainers see members' names, codes, status, age/gender, emergency
+contact and whether the membership is current — never contact details, notes or amounts, and
+they cannot search by email or phone. The `member` role (customer self-service) is reserved.
 
 ## Security model
 
@@ -273,7 +304,7 @@ through staff endpoints. A `member` role (gym customers) is reserved for Milesto
   privileges that the init script creates (see `infra/postgres/init/10-app-role-and-test-db.sh`)
   for both databases, then run the migrations as the owner role.
 
-## Milestone 1 limitations / next steps
+## Known limitations / next steps
 
 - No email verification or password reset yet (planned with SaaS administration, M5).
 - One organization per owner account and one gym per organization at onboarding; adding
@@ -282,3 +313,9 @@ through staff endpoints. A `member` role (gym customers) is reserved for Milesto
   job arrives with background jobs (M3).
 - Rate limiting fails open if Redis is unavailable (readiness reports it).
 - Web route protection is client-side UX; all authorization is enforced by the API.
+- Subscriptions are always `unpaid`; recording payments (cash, bank transfer, online) is M3.
+- Member search uses `ILIKE` with B-tree indexes; very large gyms may want trigram indexes.
+- Member photos are stored in PostgreSQL (max 2 MB each); move to object storage if volumes grow.
+- Mobile: no photo upload/display, no plan management or subscription cancellation (web only),
+  dates are typed as `YYYY-MM-DD`; the mobile app has not been run on a physical device.
+- Expiry tracking is computed on read; automated reminders arrive with background jobs (M3).

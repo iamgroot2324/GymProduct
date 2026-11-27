@@ -27,22 +27,47 @@ class Permission(StrEnum):
     STAFF_INVITE = "staff:invite"
     STAFF_MANAGE = "staff:manage"
     AUDIT_READ = "audit:read"
+    # Members (gym customers)
+    MEMBERS_READ = "members:read"
+    MEMBERS_READ_CONTACT = "members:read_contact"  # email, phone, address
+    MEMBERS_CREATE = "members:create"
+    MEMBERS_UPDATE = "members:update"
+    MEMBERS_MANAGE_STATUS = "members:manage_status"  # activate / deactivate / suspend
+    MEMBERS_NOTES = "members:notes"  # private staff notes
+    # Membership plans
+    PLANS_READ = "plans:read"
+    PLANS_MANAGE = "plans:manage"
+    # Member subscriptions
+    SUBSCRIPTIONS_READ = "subscriptions:read"
+    SUBSCRIPTIONS_CREATE = "subscriptions:create"  # assign and renew
+    SUBSCRIPTIONS_CANCEL = "subscriptions:cancel"
 
 
 ROLE_PERMISSIONS: Mapping[GymRole, frozenset[Permission]] = {
     GymRole.OWNER: frozenset(Permission),
-    GymRole.MANAGER: frozenset(
+    # Managers run day-to-day operations: everything except what is reserved for owners
+    # (currently nothing; ownership transfer and billing arrive in later milestones).
+    GymRole.MANAGER: frozenset(Permission),
+    # Front desk: registers members, keeps their details current and sells plans, but cannot
+    # change a member's status, read private notes, cancel subscriptions or edit plans.
+    GymRole.RECEPTIONIST: frozenset(
         {
             Permission.GYM_READ,
-            Permission.GYM_UPDATE,
             Permission.STAFF_READ,
-            Permission.STAFF_INVITE,
-            Permission.STAFF_MANAGE,
-            Permission.AUDIT_READ,
+            Permission.MEMBERS_READ,
+            Permission.MEMBERS_READ_CONTACT,
+            Permission.MEMBERS_CREATE,
+            Permission.MEMBERS_UPDATE,
+            Permission.PLANS_READ,
+            Permission.SUBSCRIPTIONS_READ,
+            Permission.SUBSCRIPTIONS_CREATE,
         }
     ),
-    GymRole.RECEPTIONIST: frozenset({Permission.GYM_READ, Permission.STAFF_READ}),
-    GymRole.TRAINER: frozenset({Permission.GYM_READ}),
+    # Trainers see only what training needs: name, code, status, age/gender, emergency
+    # contact and whether the membership is current - no contact details, notes or money.
+    GymRole.TRAINER: frozenset(
+        {Permission.GYM_READ, Permission.MEMBERS_READ, Permission.PLANS_READ}
+    ),
     GymRole.MEMBER: frozenset({Permission.GYM_READ}),
 }
 

@@ -4,7 +4,7 @@ import { ROLE_LABELS, hasPermission } from "@gymnexus/api-client";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { Alert, Badge, Card, FullPageSpinner } from "@/components/ui";
+import { Alert, Badge, Card, FullPageSpinner, StatCard } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth/AuthProvider";
 import { useApiData } from "@/lib/use-api-data";
@@ -16,6 +16,17 @@ const PERMISSION_LABELS: Record<string, string> = {
   "staff:invite": "Invite staff",
   "staff:manage": "Change roles / remove staff",
   "audit:read": "View audit log",
+  "members:read": "View members",
+  "members:read_contact": "See member contact details",
+  "members:create": "Register members",
+  "members:update": "Edit member details",
+  "members:manage_status": "Suspend / deactivate members",
+  "members:notes": "Read and write private notes",
+  "plans:read": "View membership plans",
+  "plans:manage": "Create and edit plans",
+  "subscriptions:read": "View subscriptions",
+  "subscriptions:create": "Assign and renew plans",
+  "subscriptions:cancel": "Cancel subscriptions",
 };
 
 export default function DashboardOverviewPage() {
@@ -27,6 +38,10 @@ export default function DashboardOverviewPage() {
     api.staff.list(gymId ?? "", { limit: 1 }),
   );
   const canInvite = hasPermission(activeMembership, "staff:invite");
+  const canSeeMembers = hasPermission(activeMembership, "members:read");
+  const memberStats = useApiData(canSeeMembers && gymId ? `member-stats:${gymId}` : null, () =>
+    api.members.stats(gymId ?? ""),
+  );
   const invites = useApiData(canInvite && gymId ? `invite-count:${gymId}` : null, () =>
     api.invitations.list(gymId ?? "", { status: "pending", limit: 1 }),
   );
@@ -44,6 +59,33 @@ export default function DashboardOverviewPage() {
         </p>
       </div>
       {gym.error && <Alert tone="error">{gym.error}</Alert>}
+
+      {canSeeMembers && (
+        <section aria-label="Member statistics" className="space-y-3">
+          {memberStats.error && <Alert tone="error">{memberStats.error}</Alert>}
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <StatCard label="Total members" value={memberStats.data?.total} />
+            <StatCard label="Active members" value={memberStats.data?.active} tone="green" />
+            <StatCard
+              label="Inactive / suspended"
+              value={memberStats.data ? memberStats.data.inactive + memberStats.data.suspended : undefined}
+              tone="amber"
+              hint={memberStats.data ? `${memberStats.data.inactive} inactive · ${memberStats.data.suspended} suspended` : undefined}
+            />
+            <StatCard label="Expired memberships" value={memberStats.data?.expired_memberships} tone="red" />
+            <StatCard label="New members this month" value={memberStats.data?.new_this_month} />
+            <StatCard
+              label="Active subscriptions"
+              value={memberStats.data?.active_subscriptions}
+              tone="green"
+              hint={memberStats.data ? `${memberStats.data.expiring_soon} ending within 7 days` : undefined}
+            />
+          </div>
+          <Link href="/dashboard/members" className="inline-block text-sm font-semibold text-emerald-700 hover:underline dark:text-emerald-400">
+            View members →
+          </Link>
+        </section>
+      )}
 
       <div className="grid gap-6 md:grid-cols-3">
         <Card title="Gym profile" className="md:col-span-2">

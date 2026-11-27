@@ -13,12 +13,14 @@ import { colors, spacing } from "../theme";
 interface ScreenProps {
   children: ReactNode;
   refreshControl?: ReactElement<RefreshControlProps>;
+  /** Screens under a navigation header should pass ["bottom"]. */
+  edges?: readonly ("top" | "bottom")[];
 }
 
 /** Safe-area aware, keyboard-avoiding, scrollable page container. */
-export function Screen({ children, refreshControl }: ScreenProps) {
+export function Screen({ children, refreshControl, edges = ["top", "bottom"] }: ScreenProps) {
   return (
-    <SafeAreaView style={styles.safeArea} edges={["top", "bottom"]}>
+    <SafeAreaView style={styles.safeArea} edges={[...edges]}>
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === "ios" ? "padding" : undefined}

@@ -1,4 +1,5 @@
 import { describeError, type Membership, ROLE_LABELS } from "@gymnexus/api-client";
+import { useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import { RefreshControl, StyleSheet, Text, View } from "react-native";
 
@@ -6,11 +7,15 @@ import { useAuth } from "../../src/auth/AuthProvider";
 import { Button } from "../../src/components/Button";
 import { ErrorBanner } from "../../src/components/ErrorBanner";
 import { Screen } from "../../src/components/Screen";
+import { ChipPicker } from "../../src/components/ui";
+import { useGym } from "../../src/gym/GymProvider";
 import { PERMISSION_LABELS } from "../../src/labels";
 import { colors, radius, spacing, typography } from "../../src/theme";
 
 export default function HomeScreen() {
   const { user, memberships, logout, reloadProfile } = useAuth();
+  const { memberships: usable, activeMembership, selectGym, can } = useGym();
+  const router = useRouter();
   const [refreshing, setRefreshing] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -50,6 +55,30 @@ export default function HomeScreen() {
       </View>
 
       <ErrorBanner message={error} />
+
+      {activeMembership ? (
+        <View style={styles.card}>
+          <Text style={styles.sectionTitle} accessibilityRole="header">
+            Working in {activeMembership.gym.name}
+          </Text>
+          {usable.length > 1 ? (
+            <ChipPicker
+              label="Switch gym"
+              options={usable.map((m) => ({ value: m.gym.id, label: m.gym.name }))}
+              value={activeMembership.gym.id}
+              onChange={selectGym}
+            />
+          ) : null}
+          <View style={styles.actions}>
+            {can("members:read") ? (
+              <Button title="Members" onPress={() => router.push("/members")} />
+            ) : null}
+            {can("plans:read") ? (
+              <Button title="Membership plans" variant="secondary" onPress={() => router.push("/plans")} />
+            ) : null}
+          </View>
+        </View>
+      ) : null}
 
       <Text style={styles.sectionTitle} accessibilityRole="header">
         Your gyms
@@ -162,4 +191,5 @@ const styles = StyleSheet.create({
   },
   permissionText: { fontSize: 12, color: colors.success },
   footer: { marginTop: "auto", paddingTop: spacing.lg },
+  actions: { gap: spacing.sm },
 });

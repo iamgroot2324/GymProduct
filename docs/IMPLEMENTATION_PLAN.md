@@ -31,19 +31,26 @@ next one starts.
 
 ## Milestones
 
-### M1 — Authentication & gym onboarding ✅ (this delivery)
+### M1 — Authentication & gym onboarding ✅
 Registration, Argon2id hashing, login/logout, JWT access + rotating refresh tokens with reuse
 detection and revocation, owner onboarding (organization + gym + owner role), staff invitations
 with role assignment and expiry, RBAC (owner/manager/receptionist/trainer), tenant-scoped
 authorization + PostgreSQL RLS, rate limiting, audit log, web and mobile auth screens, tests.
 
-### M2 — Member management & membership plans
-- `members` (gym customers) with profile, emergency contact, consent flags; optional link to a
-  user account with the `member` role for the mobile app.
-- Membership plans (duration, price, currency, freeze rules) and subscriptions (start/end,
-  status, renewal).
-- Member self-registration via invitation/QR; member mobile home (plan status, gym info).
-- Search/pagination, CSV import, soft deletion with retention policy (privacy).
+### M2 — Member management & membership plans ✅
+- Members: gym-scoped records with auto-generated (`M00001`…) or custom codes, contact and
+  emergency details, joining date, status (active/inactive/suspended + reason), private notes,
+  profile photo (content-sniffed, stored in PostgreSQL under RLS); search, filters, sorting,
+  pagination and statistics.
+- Membership plans: NUMERIC price, currency, duration in days/weeks/months/years, grace
+  period, benefits, max visits, access restrictions, activation; monthly/quarterly/
+  half-yearly/yearly templates plus custom durations; server-side quotes.
+- Subscriptions: assign, renew (chained), cancel (with reason), history, expiry tracking
+  (upcoming/active/grace/expired/cancelled in the gym's time zone), plan-term snapshots, no
+  overlaps (service check + exclusion constraint), always created unpaid.
+- RBAC: 11 new permissions; trainers get a redacted member view.
+- Web dashboard and mobile screens for the above.
+- Deferred: member self-service accounts and CSV import.
 
 ### M3 — Payments & attendance
 - Payments: cash, bank transfer (manual reconciliation with receipt upload) and online

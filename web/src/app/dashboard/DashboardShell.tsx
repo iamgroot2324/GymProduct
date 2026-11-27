@@ -11,6 +11,8 @@ import { useAuth } from "@/lib/auth/AuthProvider";
 
 const NAV: ReadonlyArray<{ href: string; label: string; permission: Permission }> = [
   { href: "/dashboard", label: "Overview", permission: "gym:read" },
+  { href: "/dashboard/members", label: "Members", permission: "members:read" },
+  { href: "/dashboard/plans", label: "Plans", permission: "plans:read" },
   { href: "/dashboard/staff", label: "Staff", permission: "staff:read" },
   { href: "/dashboard/settings", label: "Gym settings", permission: "gym:update" },
   { href: "/dashboard/audit", label: "Audit log", permission: "audit:read" },
@@ -64,7 +66,8 @@ export function DashboardShell({ children }: { children: ReactNode }) {
         </div>
         <nav aria-label="Dashboard" className="mx-auto flex max-w-6xl gap-1 overflow-x-auto px-4 sm:px-6">
           {NAV.filter((item) => hasPermission(activeMembership, item.permission)).map((item) => {
-            const active = pathname === item.href;
+            const active =
+              pathname === item.href || (item.href !== "/dashboard" && pathname.startsWith(`${item.href}/`));
             return (
               <Link
                 key={item.href}

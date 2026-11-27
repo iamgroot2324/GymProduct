@@ -17,6 +17,18 @@ backend as the web app through the shared `@gymnexus/api-client` package
 - Requests send `X-Client-Type: mobile`, so the API returns the refresh token in the
   response body instead of a browser cookie.
 
+### Milestone 2 (members and plans)
+
+- **Gym switcher** for staff who work at several gyms (choice remembered on the device).
+- **Members:** list with debounced search, status filter, pull-to-refresh and "load more";
+  details (contact fields hidden for roles without access), current membership and
+  subscription history; register and edit forms using the shared validators.
+- **Plans:** active plans with price, duration, grace period and benefits.
+- **Assign plan:** choose plan, start date (`YYYY-MM-DD`) and discount; the expiry date and
+  amount come from the server's quote before confirming. Subscriptions are created unpaid.
+- Every action is shown only with the matching permission; the API enforces it regardless.
+- Not on mobile (use the web dashboard): photos, plan editing, cancelling subscriptions.
+
 Gym onboarding, staff invitations and other management screens live in the web app.
 
 ## Prerequisites

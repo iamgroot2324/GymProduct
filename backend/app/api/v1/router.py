@@ -2,7 +2,18 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
-from app.api.v1.routes import audit, auth, gyms, health, invitations, onboarding, staff
+from app.api.v1.routes import (
+    audit,
+    auth,
+    gyms,
+    health,
+    invitations,
+    members,
+    onboarding,
+    plans,
+    staff,
+    subscriptions,
+)
 
 api_router = APIRouter()
 api_router.include_router(health.router)
@@ -13,3 +24,6 @@ api_router.include_router(staff.router)
 api_router.include_router(invitations.gym_router)
 api_router.include_router(invitations.public_router)
 api_router.include_router(audit.router)
+api_router.include_router(members.router)
+api_router.include_router(plans.router)
+api_router.include_router(subscriptions.router)

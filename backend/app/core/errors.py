@@ -110,6 +110,15 @@ class GoneError(AppError):
     default_message = "The requested resource is no longer available."
 
 
+class UnprocessableError(AppError):
+    """Input that passed schema validation but breaks a business rule (e.g. a future
+    joining date, a duration too long for its unit)."""
+
+    status_code = 422
+    code = "unprocessable"
+    default_message = "The request contains invalid data."
+
+
 class RateLimitedError(AppError):
     status_code = 429
     code = "rate_limited"

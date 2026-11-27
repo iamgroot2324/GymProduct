@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from httpx import AsyncClient
 
+from app.core.rbac import Permission
 from tests.integration.helpers import (
     API,
     bearer,
@@ -14,14 +15,8 @@ from tests.integration.helpers import (
     register,
 )
 
-ALL_PERMISSIONS = [
-    "audit:read",
-    "gym:read",
-    "gym:update",
-    "staff:invite",
-    "staff:manage",
-    "staff:read",
-]
+# Owners hold every permission defined in app.core.rbac (sorted as the API returns them).
+ALL_PERMISSIONS = sorted(p.value for p in Permission)
 
 
 async def test_owner_registers_onboards_logs_in_and_accesses_gym(client: AsyncClient) -> None:

@@ -171,3 +171,40 @@ class RecordingEmailSender:
 
     def send(self, message: OutgoingEmail) -> None:
         self.sent.append(message)
+
+
+# --- Milestone 2 helpers ------------------------------------------------------------------
+
+
+async def create_member(client: AsyncClient, actor: Member, **fields: Any) -> dict[str, Any]:
+    payload = {"full_name": "Asha Gurung", "phone": "+977 9841000001", **fields}
+    response = await client.post(
+        f"{API}/gyms/{actor.gym_id}/members", json=payload, headers=bearer(actor.token)
+    )
+    assert response.status_code == 201, response.text
+    return dict(response.json())
+
+
+async def create_plan(client: AsyncClient, actor: Member, **fields: Any) -> dict[str, Any]:
+    payload = {
+        "name": "Monthly",
+        "price": "1500.00",
+        "duration_value": 1,
+        "duration_unit": "months",
+        **fields,
+    }
+    response = await client.post(
+        f"{API}/gyms/{actor.gym_id}/plans", json=payload, headers=bearer(actor.token)
+    )
+    assert response.status_code == 201, response.text
+    return dict(response.json())
+
+
+async def assign(
+    client: AsyncClient, actor: Member, member_id: str, plan_id: str, **fields: Any
+) -> Response:
+    return await client.post(
+        f"{API}/gyms/{actor.gym_id}/members/{member_id}/subscriptions",
+        json={"plan_id": plan_id, **fields},
+        headers=bearer(actor.token),
+    )

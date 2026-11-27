@@ -7,6 +7,8 @@ asyncpg==0.32.0
 pydantic==2.14.4
 pydantic-settings==2.16.3
 email-validator==2.4.0
+# Multipart form parsing for member photo uploads.
+python-multipart==0.0.34
 argon2-cffi==25.1.0
 pyjwt==2.15.1
 redis==8.2.0

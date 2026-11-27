@@ -64,6 +64,11 @@ class RateLimitRule:
         return cls(limit=limit, window_seconds=window)
 
 
+def _now() -> float:
+    """Wall-clock seconds (a seam so tests can pin the fixed window)."""
+    return time.time()
+
+
 def _digest(identifier: str) -> str:
     return hashlib.sha256(identifier.encode("utf-8")).hexdigest()[:32]
 
@@ -80,7 +85,7 @@ class RateLimiter:
         """Record one hit; raise `RateLimitedError` when the window's limit is exceeded."""
         if not self._enabled or self._redis is None:
             return
-        now = time.time()
+        now = _now()
         window_index = int(now // rule.window_seconds)
         key = f"{self._prefix}:{scope}:{_digest(identifier or 'unknown')}:{window_index}"
         try:
