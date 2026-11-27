@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta
+from typing import Any
 from zoneinfo import ZoneInfo
 
 import pytest_asyncio
@@ -172,7 +173,7 @@ async def test_search_filter_sort_and_paginate(client: AsyncClient, owner: Membe
     await db_execute("UPDATE members SET joined_on = '2026-01-10' WHERE full_name = 'Bikash Rai'")
     headers = bearer(owner.token)
 
-    async def names(**params: object) -> list[str]:
+    async def names(**params: Any) -> list[str]:
         response = await client.get(members_url(owner), params=params, headers=headers)
         assert response.status_code == 200, response.text
         return [m["full_name"] for m in response.json()["items"]]

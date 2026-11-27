@@ -91,3 +91,38 @@ export function formatMoney(amount: string, currency?: string): string {
   const text = `${negative ? "-" : ""}${grouped}.${(fraction + "00").slice(0, 2)}`;
   return currency ? `${currency} ${text}` : text;
 }
+
+/** A positive money amount with at most 2 decimals (and optionally not above `max`). */
+export function validateAmount(value: string, max?: string): string | null {
+  const text = value.trim();
+  if (!text) return "Amount is required.";
+  if (!/^\d{1,10}(\.\d{1,2})?$/.test(text)) return "Enter an amount like 1500 or 1500.50.";
+  if (/^0+(\.0+)?$/.test(text)) return "Amount must be greater than zero.";
+  if (max !== undefined && compareMoney(text, max) > 0) return `Amount cannot exceed ${max}.`;
+  return null;
+}
+
+/** Compare two non-negative decimal strings exactly (no floating point). */
+export function compareMoney(a: string, b: string): number {
+  const toCents = (v: string) => {
+    const [whole, fraction = ""] = v.trim().split(".");
+    return BigInt(whole || "0") * BigInt(100) + BigInt((fraction + "00").slice(0, 2));
+  };
+  const diff = toCents(a) - toCents(b);
+  return diff === BigInt(0) ? 0 : diff > BigInt(0) ? 1 : -1;
+}
+
+export function validateReason(value: string, label = "Reason"): string | null {
+  const text = value.trim();
+  if (!text) return `${label} is required.`;
+  if (text.length > 300) return `${label} must be at most 300 characters.`;
+  return null;
+}
+
+/** Bank transfer reference: required, at most 100 characters. */
+export function validateReference(value: string): string | null {
+  const text = value.trim();
+  if (!text) return "Transaction reference is required for bank transfers.";
+  if (text.length > 100) return "Reference must be at most 100 characters.";
+  return null;
+}

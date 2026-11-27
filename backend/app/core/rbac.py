@@ -41,6 +41,16 @@ class Permission(StrEnum):
     SUBSCRIPTIONS_READ = "subscriptions:read"
     SUBSCRIPTIONS_CREATE = "subscriptions:create"  # assign and renew
     SUBSCRIPTIONS_CANCEL = "subscriptions:cancel"
+    # Payments, invoices and finance (Milestone 3)
+    PAYMENTS_READ = "payments:read"
+    PAYMENTS_RECORD = "payments:record"  # cash/other/bank transfer entries, online checkout
+    PAYMENTS_VERIFY = "payments:verify"  # approve or reject bank transfers
+    PAYMENTS_REFUND = "payments:refund"
+    INVOICES_READ = "invoices:read"
+    INVOICES_MANAGE = "invoices:manage"  # cancel/adjust invoices, generate missing ones
+    FINANCE_READ = "finance:read"  # revenue dashboard, reports, CSV export
+    FINANCE_SETTINGS = "finance:settings"  # tax/invoice settings, payment methods, reminders
+    NOTIFICATIONS_READ = "notifications:read"
 
 
 ROLE_PERMISSIONS: Mapping[GymRole, frozenset[Permission]] = {
@@ -61,6 +71,12 @@ ROLE_PERMISSIONS: Mapping[GymRole, frozenset[Permission]] = {
             Permission.PLANS_READ,
             Permission.SUBSCRIPTIONS_READ,
             Permission.SUBSCRIPTIONS_CREATE,
+            # Takes payments at the desk; approving transfers, refunds and reports are
+            # reserved for owners and managers.
+            Permission.PAYMENTS_READ,
+            Permission.PAYMENTS_RECORD,
+            Permission.INVOICES_READ,
+            Permission.NOTIFICATIONS_READ,
         }
     ),
     # Trainers see only what training needs: name, code, status, age/gender, emergency

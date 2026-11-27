@@ -18,6 +18,29 @@ import type {
   SubscriptionRenew,
 } from "./membership-types";
 import type {
+  AppNotification,
+  BillingSettings,
+  BillingSettingsUpdate,
+  DateRange,
+  FinanceSummary,
+  GatewayStatus,
+  Invoice,
+  InvoiceListParams,
+  InvoiceUpdate,
+  NotificationListParams,
+  NotificationPreference,
+  OnlineCheckout,
+  OnlinePaymentCreate,
+  Payment,
+  PaymentCreate,
+  PaymentDetail,
+  PaymentListParams,
+  RefundCreate,
+  ReminderRunResult,
+  RevenuePoint,
+  VerifyResult,
+} from "./finance-types";
+import type {
   AuditLogEntry,
   ClientType,
   Gym,
@@ -149,9 +172,9 @@ export function createApiClient(options: ApiClientOptions) {
     return (await response.json()) as T;
   }
 
-  /** Authenticated binary download (e.g. a member photo). */
-  async function requestBlob(path: string): Promise<Blob> {
-    return (await sendChecked("GET", path, {})).blob();
+  /** Authenticated binary download (member photo, PDF, CSV). */
+  async function requestBlob(path: string, query?: RequestOptions["query"]): Promise<Blob> {
+    return (await sendChecked("GET", path, { query })).blob();
   }
 
   const gym = (gymId: string) => `/gyms/${id(gymId)}`;
@@ -267,6 +290,82 @@ export function createApiClient(options: ApiClientOptions) {
       cancel: (gymId: string, subscriptionId: string, reason: string) =>
         request<Subscription>("POST", `${gym(gymId)}/subscriptions/${id(subscriptionId)}/cancel`, {
           body: { reason },
+        }),
+    },
+    invoices: {
+      list: (gymId: string, params: InvoiceListParams = {}) =>
+        request<Page<Invoice>>("GET", `${gym(gymId)}/invoices`, { query: { ...params } }),
+      /** Includes line items. */
+      get: (gymId: string, invoiceId: string) =>
+        request<Invoice>("GET", `${gym(gymId)}/invoices/${id(invoiceId)}`),
+      update: (gymId: string, invoiceId: string, body: InvoiceUpdate) =>
+        request<Invoice>("PATCH", `${gym(gymId)}/invoices/${id(invoiceId)}`, { body }),
+      cancel: (gymId: string, invoiceId: string, reason: string) =>
+        request<Invoice>("POST", `${gym(gymId)}/invoices/${id(invoiceId)}/cancel`, { body: { reason } }),
+      /** For subscriptions sold before invoicing existed. */
+      createForSubscription: (gymId: string, subscriptionId: string) =>
+        request<Invoice>("POST", `${gym(gymId)}/invoices/from-subscription/${id(subscriptionId)}`),
+      payments: (gymId: string, invoiceId: string) =>
+        request<Payment[]>("GET", `${gym(gymId)}/invoices/${id(invoiceId)}/payments`),
+      /** Cash / bank transfer / other. Safe to retry with the same idempotency_key. */
+      recordPayment: (gymId: string, invoiceId: string, body: PaymentCreate) =>
+        request<Payment>("POST", `${gym(gymId)}/invoices/${id(invoiceId)}/payments`, { body }),
+      /** Starts an eSewa/Khalti checkout. The payment stays pending until the server verifies it. */
+      startOnlinePayment: (gymId: string, invoiceId: string, body: OnlinePaymentCreate) =>
+        request<OnlineCheckout>("POST", `${gym(gymId)}/invoices/${id(invoiceId)}/online-payments`, { body }),
+      pdf: (gymId: string, invoiceId: string) =>
+        requestBlob(`${gym(gymId)}/invoices/${id(invoiceId)}/pdf`),
+    },
+    payments: {
+      list: (gymId: string, params: PaymentListParams = {}) =>
+        request<Page<Payment>>("GET", `${gym(gymId)}/payments`, { query: { ...params } }),
+      get: (gymId: string, paymentId: string) =>
+        request<PaymentDetail>("GET", `${gym(gymId)}/payments/${id(paymentId)}`),
+      approve: (gymId: string, paymentId: string) =>
+        request<PaymentDetail>("POST", `${gym(gymId)}/payments/${id(paymentId)}/approve`),
+      reject: (gymId: string, paymentId: string, reason: string) =>
+        request<PaymentDetail>("POST", `${gym(gymId)}/payments/${id(paymentId)}/reject`, { body: { reason } }),
+      cancel: (gymId: string, paymentId: string, reason: string) =>
+        request<PaymentDetail>("POST", `${gym(gymId)}/payments/${id(paymentId)}/cancel`, { body: { reason } }),
+      refund: (gymId: string, paymentId: string, body: RefundCreate) =>
+        request<PaymentDetail>("POST", `${gym(gymId)}/payments/${id(paymentId)}/refunds`, { body }),
+      /** Ask the provider again (online payments). */
+      verify: (gymId: string, paymentId: string) =>
+        request<VerifyResult>("POST", `${gym(gymId)}/payments/${id(paymentId)}/verify`),
+      /** Bank-transfer proof. Web: File/Blob. React Native: `{ uri, name, type }`. PDF/JPEG/PNG/WebP, max 5 MB. */
+      uploadProof: (gymId: string, paymentId: string, file: Blob | NativeFile, filename = "proof") => {
+        const form = new FormData();
+        form.append("file", file as Blob, filename);
+        return request<PaymentDetail>("PUT", `${gym(gymId)}/payments/${id(paymentId)}/proof`, { body: form });
+      },
+      proof: (gymId: string, paymentId: string) =>
+        requestBlob(`${gym(gymId)}/payments/${id(paymentId)}/proof`),
+      receiptPdf: (gymId: string, paymentId: string) =>
+        requestBlob(`${gym(gymId)}/payments/${id(paymentId)}/receipt.pdf`),
+    },
+    finance: {
+      settings: (gymId: string) => request<BillingSettings>("GET", `${gym(gymId)}/finance/settings`),
+      updateSettings: (gymId: string, body: BillingSettingsUpdate) =>
+        request<BillingSettings>("PATCH", `${gym(gymId)}/finance/settings`, { body }),
+      gateways: (gymId: string) => request<GatewayStatus[]>("GET", `${gym(gymId)}/finance/gateways`),
+      summary: (gymId: string, range: DateRange = {}) =>
+        request<FinanceSummary>("GET", `${gym(gymId)}/finance/summary`, { query: { ...range } }),
+      revenue: (gymId: string, params: DateRange & { granularity?: "day" | "month" } = {}) =>
+        request<RevenuePoint[]>("GET", `${gym(gymId)}/finance/revenue`, { query: { ...params } }),
+      exportCsv: (gymId: string, range: DateRange = {}) =>
+        requestBlob(`${gym(gymId)}/finance/export.csv`, { ...range }),
+    },
+    notifications: {
+      list: (gymId: string, params: NotificationListParams = {}) =>
+        request<Page<AppNotification>>("GET", `${gym(gymId)}/notifications`, { query: { ...params } }),
+      markRead: (gymId: string, notificationId: string) =>
+        request<AppNotification>("POST", `${gym(gymId)}/notifications/${id(notificationId)}/read`),
+      runReminders: (gymId: string) => request<ReminderRunResult>("POST", `${gym(gymId)}/reminders/run`),
+      preferences: (gymId: string, memberId: string) =>
+        request<NotificationPreference>("GET", `${gym(gymId)}/members/${id(memberId)}/notification-preferences`),
+      setPreferences: (gymId: string, memberId: string, emailReminders: boolean) =>
+        request<NotificationPreference>("PUT", `${gym(gymId)}/members/${id(memberId)}/notification-preferences`, {
+          body: { email_reminders: emailReminders },
         }),
     },
     audit: {

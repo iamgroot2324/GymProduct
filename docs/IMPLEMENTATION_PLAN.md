@@ -52,13 +52,29 @@ authorization + PostgreSQL RLS, rate limiting, audit log, web and mobile auth sc
 - Web dashboard and mobile screens for the above.
 - Deferred: member self-service accounts and CSV import.
 
-### M3 — Payments & attendance
-- Payments: cash, bank transfer (manual reconciliation with receipt upload) and online
-  gateway integration behind a provider interface; invoices/receipts; idempotency keys.
-- Attendance: check-in by QR/receptionist, capacity, history; Celery jobs for renewal
-  reminders and expired-session/token cleanup.
+### M3 — Payments & financial management ✅
+- Invoices generated on every sale: gym-specific numbering, member/business/tax snapshots,
+  configurable tax, statuses incl. derived overdue, audited adjustments, PDF invoices/receipts.
+- Payments: cash, bank transfer (pending → approve/reject, unique reference, proof upload),
+  other (gym-defined labels), partial/multiple payments, overpayment prevention under row
+  locks, idempotency keys, cancel pending, full/partial refunds; history is never deleted.
+- Online: eSewa ePay v2 and Khalti KPG-2 adapters behind a gateway interface with server-side
+  verification, signature checks, duplicate-safe processing, amount matching, reconciliation
+  job and late-completion recovery. No webhooks (not offered by either provider).
+- Financial dashboard: collected/net (today/week/month), outstanding, overdue, pending,
+  refunds, method breakdown, daily/monthly series, top plans, CSV export.
+- Celery worker (Redis broker): hourly reminders (expiring/expired memberships, due/overdue
+  invoices, failed online payments) with dedupe, consent-based email and retries;
+  online-payment reconciliation every 10 minutes.
+- RLS on all new tables with no DELETE policy on financial tables; 9 new permissions.
+- Web finance section, mobile payment features, shared client types and validators.
+- Details: [PAYMENTS.md](PAYMENTS.md).
 
-### M4 — Trainers & workout plans
+### M4 — QR attendance & check-in
+Short-lived QR credentials, web/mobile scanners, check-in/out with eligibility rules (status,
+subscription incl. grace, visit limits), attendance management, analytics and alerts.
+
+### Later — Trainers & workout plans
 Trainer assignments, workout plan templates, exercise library, member progress tracking.
 
 ### M5 — SaaS billing & administration

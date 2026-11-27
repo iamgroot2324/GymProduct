@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 from datetime import date, datetime
+from decimal import Decimal
 
+from app.core.money import ZERO
 from app.core.periods import DurationUnit
 from app.core.rbac import GymRole, Permission, permissions_for
 from app.models import (
@@ -12,16 +14,30 @@ from app.models import (
     Gym,
     GymMembership,
     GymStatus,
+    Invoice,
+    InvoiceItem,
     Member,
     MembershipStatus,
     MemberStatus,
     MemberSubscription,
+    Payment,
+    PaymentMethod,
+    PaymentRecordStatus,
+    PaymentRefund,
     PaymentStatus,
     StaffInvitation,
     User,
 )
 from app.schemas.audit import AuditActorOut, AuditLogOut
 from app.schemas.auth import TokenResponse, UserOut
+from app.schemas.finance import (
+    InvoiceItemOut,
+    InvoiceOut,
+    PaymentDetailOut,
+    PaymentMemberOut,
+    PaymentOut,
+    RefundOut,
+)
 from app.schemas.gym import GymSummary, MembershipOut
 from app.schemas.invitation import InvitationOut, InviterOut
 from app.schemas.member import MemberOut, MembershipSummary
@@ -151,4 +167,111 @@ def subscription_out(
         cancelled_at=subscription.cancelled_at,
         cancellation_reason=subscription.cancellation_reason,
         created_at=subscription.created_at,
+    )
+
+
+# --- Milestone 3: invoices and payments ------------------------------------------------
+
+
+def invoice_out(
+    invoice: Invoice,
+    *,
+    today: date,
+    items: list[InvoiceItem] | None = None,
+    pending: Decimal = ZERO,
+) -> InvoiceOut:
+    return InvoiceOut(
+        id=invoice.id,
+        invoice_number=invoice.invoice_number,
+        status=invoice.effective_status(today),
+        member_id=invoice.member_id,
+        member_name=invoice.member_name,
+        member_code=invoice.member_code,
+        member_email=invoice.member_email,
+        member_phone=invoice.member_phone,
+        subscription_id=invoice.subscription_id,
+        issue_date=invoice.issue_date,
+        due_date=invoice.due_date,
+        currency=invoice.currency,
+        subtotal=invoice.subtotal,
+        discount_total=invoice.discount_total,
+        taxable_amount=invoice.taxable_amount,
+        tax_label=invoice.tax_label,
+        tax_rate=invoice.tax_rate,
+        tax_amount=invoice.tax_amount,
+        total=invoice.total,
+        amount_paid=invoice.amount_paid,
+        balance_due=invoice.balance_due,
+        pending_amount=pending,
+        business_name=invoice.business_name,
+        business_address=invoice.business_address,
+        tax_id_label=invoice.tax_id_label,
+        tax_id=invoice.tax_id,
+        notes=invoice.notes,
+        footer=invoice.footer,
+        cancelled_at=invoice.cancelled_at,
+        cancellation_reason=invoice.cancellation_reason,
+        created_at=invoice.created_at,
+        items=[
+            InvoiceItemOut(
+                description=i.description,
+                quantity=i.quantity,
+                unit_price=i.unit_price,
+                discount=i.discount,
+                line_total=i.line_total,
+                period_start=i.period_start,
+                period_end=i.period_end,
+            )
+            for i in (items or [])
+        ],
+    )
+
+
+def payment_out(payment: Payment, member: Member, invoice: Invoice) -> PaymentOut:
+    return PaymentOut(
+        id=payment.id,
+        member=PaymentMemberOut(
+            id=member.id, member_code=member.member_code, full_name=member.full_name
+        ),
+        invoice_id=invoice.id,
+        invoice_number=invoice.invoice_number,
+        subscription_id=payment.subscription_id,
+        method=PaymentMethod(payment.method),
+        method_label=payment.method_label,
+        status=PaymentRecordStatus(payment.status),
+        amount=payment.amount,
+        refunded_amount=payment.refunded_amount,
+        net_amount=payment.net_amount,
+        currency=payment.currency,
+        reference=payment.reference,
+        provider_reference=payment.provider_reference,
+        provider_transaction_id=payment.provider_transaction_id,
+        receipt_number=payment.receipt_number,
+        paid_at=payment.paid_at,
+        notes=payment.notes,
+        failure_reason=payment.failure_reason,
+        has_proof=payment.has_proof,
+        recorded_by_user_id=payment.recorded_by_user_id,
+        verified_by_user_id=payment.verified_by_user_id,
+        verified_at=payment.verified_at,
+        created_at=payment.created_at,
+    )
+
+
+def payment_detail_out(
+    payment: Payment, member: Member, invoice: Invoice, refunds: list[PaymentRefund]
+) -> PaymentDetailOut:
+    return PaymentDetailOut(
+        **payment_out(payment, member, invoice).model_dump(),
+        refunds=[
+            RefundOut(
+                id=r.id,
+                amount=r.amount,
+                reason=r.reason,
+                reference=r.reference,
+                refunded_at=r.refunded_at,
+                refunded_by_user_id=r.refunded_by_user_id,
+            )
+            for r in refunds
+        ],
     )

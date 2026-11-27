@@ -43,8 +43,13 @@ warn_unreachable = true
 exclude = ["alembic/versions/"]
 
 [[tool.mypy.overrides]]
-module = ["asyncpg.*"]
+module = ["asyncpg.*", "celery.*"]
 ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# Celery ships no type information; its task decorator is untyped.
+module = ["app.worker"]
+disallow_untyped_decorators = false
 
 [tool.pydantic-mypy]
 init_forbid_extra = true

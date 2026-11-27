@@ -12,5 +12,11 @@ python-multipart==0.0.34
 argon2-cffi==25.1.0
 pyjwt==2.15.1
 redis==8.2.0
+# Outbound HTTPS calls to payment gateways (eSewa status check, Khalti initiate/lookup).
+httpx==0.29.0
+# Invoice and receipt PDFs (pure Python).
+fpdf2==2.9.0
+# Background jobs: reminders and payment reconciliation (Redis broker).
+celery[redis]==5.7.0
 # IANA time zone database; required on Windows where the OS does not ship one.
 tzdata==2026.6

@@ -18,4 +18,13 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   "subscriptions:read": "View subscriptions",
   "subscriptions:create": "Assign and renew plans",
   "subscriptions:cancel": "Cancel subscriptions",
+  "payments:read": "View payments",
+  "payments:record": "Record payments",
+  "payments:verify": "Verify bank transfers",
+  "payments:refund": "Refund payments",
+  "invoices:read": "View invoices",
+  "invoices:manage": "Manage invoices",
+  "finance:read": "View financial reports",
+  "finance:settings": "Billing settings",
+  "notifications:read": "View notifications",
 };

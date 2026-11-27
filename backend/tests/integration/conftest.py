@@ -61,7 +61,10 @@ async def make_api() -> AsyncIterator[ApiFactory]:
     async with AsyncExitStack() as stack:
 
         async def factory(**overrides: Any) -> tuple[FastAPI, AsyncClient]:
+            transport = overrides.pop("gateway_transport", None)
             app = create_app(make_settings(**overrides))
+            # Simulated payment-provider HTTP (never the real network) for gateway tests.
+            app.state.gateway_transport = transport
             manager = await stack.enter_async_context(LifespanManager(app))
             client = await stack.enter_async_context(
                 AsyncClient(transport=ASGITransport(app=manager.app), base_url="http://testserver")

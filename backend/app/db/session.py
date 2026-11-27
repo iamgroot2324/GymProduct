@@ -33,11 +33,13 @@ from app.core.config import Settings
 RLS_USER_ID: Final = "rls_user_id"
 RLS_GYM_ID: Final = "rls_gym_id"
 RLS_INVITATION_TOKEN_HASH: Final = "rls_invitation_token_hash"  # noqa: S105 - dict key
+RLS_GATEWAY_REFERENCE: Final = "rls_gateway_reference"
 
 _SET_RLS_CONTEXT = text(
     "SELECT set_config('app.current_user_id', :user_id, true), "
     "set_config('app.current_gym_id', :gym_id, true), "
-    "set_config('app.invitation_token_hash', :invitation_token_hash, true)"
+    "set_config('app.invitation_token_hash', :invitation_token_hash, true), "
+    "set_config('app.gateway_reference', :gateway_reference, true)"
 )
 
 _UNSET: Any = object()
@@ -51,12 +53,14 @@ def _rls_params(info: dict[Any, Any]) -> dict[str, str] | None:
     user_id = info.get(RLS_USER_ID)
     gym_id = info.get(RLS_GYM_ID)
     token_hash = info.get(RLS_INVITATION_TOKEN_HASH)
-    if user_id is None and gym_id is None and token_hash is None:
+    gateway_reference = info.get(RLS_GATEWAY_REFERENCE)
+    if user_id is None and gym_id is None and token_hash is None and gateway_reference is None:
         return None
     return {
         "user_id": str(user_id) if user_id else "",
         "gym_id": str(gym_id) if gym_id else "",
         "invitation_token_hash": token_hash or "",
+        "gateway_reference": gateway_reference or "",
     }
 
 
@@ -75,6 +79,7 @@ async def set_rls_context(
     user_id: uuid.UUID | None = _UNSET,
     gym_id: uuid.UUID | None = _UNSET,
     invitation_token_hash: str | None = _UNSET,
+    gateway_reference: str | None = _UNSET,
 ) -> None:
     """Update the RLS context for this session, applying it to the open transaction now
     and to every transaction the session begins later."""
@@ -84,11 +89,14 @@ async def set_rls_context(
         session.info[RLS_GYM_ID] = gym_id
     if invitation_token_hash is not _UNSET:
         session.info[RLS_INVITATION_TOKEN_HASH] = invitation_token_hash
+    if gateway_reference is not _UNSET:
+        session.info[RLS_GATEWAY_REFERENCE] = gateway_reference
     if session.in_transaction():
         params = _rls_params(session.info) or {
             "user_id": "",
             "gym_id": "",
             "invitation_token_hash": "",
+            "gateway_reference": "",
         }
         await session.execute(_SET_RLS_CONTEXT, params)
 

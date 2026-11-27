@@ -16,6 +16,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState, type ReactNode } from "react";
 
+import { MemberBilling } from "@/components/finance/MemberBilling";
 import { MemberForm } from "@/components/members/MemberForm";
 import { MemberPhoto } from "@/components/members/MemberPhoto";
 import { AssignPlanForm } from "@/components/subscriptions/AssignPlanForm";
@@ -164,6 +165,8 @@ export function MemberDetail() {
           )}
         </Card>
       )}
+
+      <MemberBilling gymId={gymId} memberId={m.id} hasEmail={Boolean(m.email)} />
     </div>
   );
 }

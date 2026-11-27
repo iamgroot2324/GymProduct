@@ -8,6 +8,7 @@ between the SQLAlchemy models and the migrations.
 |---|---|
 | `0001_identity_tenancy` | users, organizations, gyms, gym_memberships, staff_invitations, auth_sessions, refresh_tokens, audit_logs, RLS helper functions and policies |
 | `0002_members_plans_subs` | gyms.member_seq, members, member_photos, membership_plans, member_subscriptions, `btree_gist` no-overlap constraint, RLS policies |
+| `0003_payments_finance` | gym_billing_settings, invoices, invoice_items, payments, payment_proofs, payment_refunds, payment_gateway_events, notifications, member_notification_preferences, `app_gateway_reference()` and `app_active_gym_ids()` functions, RLS policies |
 
 ## Roles and row-level security
 
@@ -17,6 +18,15 @@ between the SQLAlchemy models and the migrations.
   look-ups) `app.invitation_token_hash` with `set_config(..., true)`.
 * Every tenant table has RLS enabled. Milestone 2 tables use one policy for all commands:
   `USING (gym_id = app_current_gym_id()) WITH CHECK (gym_id = app_current_gym_id())`.
+* Milestone 3 financial tables get **per-command** policies and deliberately **no DELETE
+  policy**, so the application role cannot delete financial history (a `DELETE` matches 0 rows).
+  `invoice_items`, `payment_refunds` and `payment_gateway_events` are insert/select only
+  (immutable). Settings, notifications and preferences use the single all-commands policy.
+* `payments` SELECT additionally allows `provider_reference = app_gateway_reference()`: an
+  unauthenticated provider return URL sets `app.gateway_reference` and can read exactly that
+  one payment, then the API switches to the payment's gym context.
+* `app_active_gym_ids()` (SECURITY DEFINER, returns only ids of active gyms) lets the background
+  worker enumerate gyms; it then processes each gym under that gym's RLS context.
 
 ## Tenant tables (Milestone 2)
 
@@ -61,3 +71,63 @@ local date (`gyms.timezone`).
 **Expiry calculation:** `end = start + duration − 1 day`; months/years clamp to the end of
 shorter months (31 Jan + 1 month → 28/29 Feb, so the period ends 27/28 Feb). Renewals start the
 day after the previous end (or today if it already lapsed).
+
+## Financial tables (Milestone 3)
+
+All money columns are `NUMERIC(12,2)`. Foreign keys from financial rows to members, invoices,
+subscriptions and payments are `RESTRICT`. See [PAYMENTS.md](PAYMENTS.md) for behaviour.
+
+### `gym_billing_settings`
+One row per gym (PK `gym_id`, created on first use with `INSERT … ON CONFLICT`). Business name
+and address, `tax_id_label`/`tax_id`, `tax_label`, `tax_rate NUMERIC(5,2)` (0–100, default 0),
+`invoice_prefix`/`receipt_prefix` (default `INV-`/`RCPT-`), `invoice_seq`/`receipt_seq`
+counters (allocated atomically with `UPDATE … RETURNING`), `invoice_due_days` (0–365, default 7),
+footer, bank details, `enabled_methods` JSONB (default cash + bank transfer),
+`other_method_labels` JSONB, reminder switches and day windows (1–60).
+
+### `invoices`
+`invoice_number` unique per gym. Snapshots: member name/code/email/phone, business name/address,
+tax ID label/value, tax label/rate. Amounts: `subtotal`, `discount_total`, `taxable_amount`,
+`tax_amount`, `total`, `amount_paid` (net of refunds) with CHECKs
+`taxable = subtotal − discount`, `total = taxable + tax`, `0 ≤ amount_paid ≤ total`,
+`due_date ≥ issue_date`. `status` ∈ draft/issued/partially_paid/paid/cancelled (overdue is
+derived). At most one non-cancelled invoice per subscription
+(`uq_invoices_subscription_id_active`, partial). Indexes: (gym_id, status, due_date),
+(gym_id, member_id).
+
+### `invoice_items`
+Line items (description, quantity > 0, unit price, discount, line total with a consistency
+CHECK, optional service period). Insert/select only.
+
+### `payments`
+`method` ∈ cash/bank_transfer/esewa/khalti/other; `status` ∈ pending/completed/failed/
+cancelled/refunded/partially_refunded; `amount > 0`; `0 ≤ refunded_amount ≤ amount`.
+`reference` (bank reference, normalised; required for transfers), `method_label` (required for
+`other`), `provider_reference` (eSewa transaction_uuid / Khalti pidx),
+`provider_transaction_id`, `receipt_number`, `paid_at`, `failure_reason`, `idempotency_key`
+(a replay must match the original invoice and amount), who recorded/verified it and when.
+Partial unique indexes: `(gym_id, idempotency_key)`, `(gym_id, receipt_number)`,
+`(gym_id, reference)` for live bank transfers (pending/completed/partially refunded), and
+`(method, provider_reference)`. Indexes for status/date, member, invoice and creation time.
+
+### `payment_proofs`
+One per payment (bank-transfer evidence): content type (PDF/JPEG/PNG/WebP CHECK), size, bytea
+data (≤ 5 MB, content-sniffed), uploader. Stored in PostgreSQL so RLS covers files.
+
+### `payment_refunds`
+Immutable refund rows: amount > 0, reason, optional reference, who/when. The parent payment's
+`refunded_amount` and status are updated in the same transaction.
+
+### `payment_gateway_events`
+Append-only log of every provider interaction (initiate, return, verify, reconcile): event type,
+outcome (completed, pending, failed, invalid_signature, amount_mismatch, already_final, …),
+provider status and a sanitised payload. Never contains secrets.
+
+### `notifications`
+In-app and email notifications: `kind` (membership_expiring/expired, invoice_due_soon,
+invoice_overdue, payment_failed), `channel` (in_app/email), `dedupe_key`, subject/body,
+`status` (pending/sent/failed/skipped), `attempts`, `last_error`, related object, read time.
+Unique `(gym_id, channel, dedupe_key)` makes reminder creation idempotent.
+
+### `member_notification_preferences`
+PK `member_id`: `email_reminders` consent flag, when it was recorded and by which staff user.

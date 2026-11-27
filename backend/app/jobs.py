@@ -1,0 +1,88 @@
+"""Background jobs (run by Celery; plain async functions so they are easy to test).
+
+The worker connects as the same least-privileged role as the API. It lists active gyms via
+the SECURITY DEFINER function app_active_gym_ids() and then works on one gym at a time with
+that gym's RLS context, so it cannot read across tenants either.
+"""
+
+from __future__ import annotations
+
+import logging
+import uuid
+from typing import Any
+
+import httpx
+from sqlalchemy import select, text
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
+
+from app.core.config import Settings
+from app.db.session import create_engine, create_session_factory, set_rls_context
+from app.models import Gym
+from app.services.email import EmailSender, build_email_sender
+from app.services.gateways import build_gateways
+from app.services.online_payments import reconcile_gym
+from app.services.reminders import run_gym_reminders
+
+logger = logging.getLogger(__name__)
+
+
+async def _gym_ids(session_factory: async_sessionmaker[AsyncSession]) -> list[uuid.UUID]:
+    async with session_factory() as db:
+        return list((await db.execute(text("SELECT app_active_gym_ids()"))).scalars())
+
+
+async def _for_each_gym(
+    session_factory: async_sessionmaker[AsyncSession], work: Any
+) -> dict[str, dict[str, int]]:
+    results: dict[str, dict[str, int]] = {}
+    for gym_id in await _gym_ids(session_factory):
+        async with session_factory() as db:
+            await set_rls_context(db, gym_id=gym_id)
+            gym = await db.scalar(select(Gym).where(Gym.id == gym_id))
+            if gym is None:
+                continue
+            try:
+                results[str(gym_id)] = await work(db, gym)
+            except Exception:
+                # One gym's failure must not stop the others; the task is retried for errors
+                # that escape entirely (e.g. database unavailable).
+                logger.exception("Background job failed for gym %s", gym_id)
+                await db.rollback()
+    return results
+
+
+async def run_reminders(
+    settings: Settings, *, engine: AsyncEngine | None = None, sender: EmailSender | None = None
+) -> dict[str, dict[str, int]]:
+    own_engine = engine is None
+    engine = engine or create_engine(settings)
+    session_factory = create_session_factory(engine)
+    email_sender = sender if sender is not None else build_email_sender(settings)
+    try:
+        return await _for_each_gym(
+            session_factory, lambda db, gym: run_gym_reminders(db, gym=gym, sender=email_sender)
+        )
+    finally:
+        if own_engine:
+            await engine.dispose()
+
+
+async def reconcile_online_payments(
+    settings: Settings,
+    *,
+    engine: AsyncEngine | None = None,
+    transport: httpx.AsyncBaseTransport | None = None,
+) -> dict[str, dict[str, int]]:
+    gateways = build_gateways(settings, transport)
+    if not any(g.configured for g in gateways.values()):
+        return {}
+    own_engine = engine is None
+    engine = engine or create_engine(settings)
+    session_factory = create_session_factory(engine)
+    try:
+        return await _for_each_gym(
+            session_factory, lambda db, gym: reconcile_gym(db, gym=gym, gateways=gateways)
+        )
+    finally:
+        if own_engine:
+            await engine.dispose()

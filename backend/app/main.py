@@ -23,6 +23,7 @@ from app.core.middleware import RequestContextMiddleware
 from app.core.rate_limit import RateLimiter
 from app.db.session import create_engine, create_session_factory
 from app.services.email import build_email_sender
+from app.services.gateways import build_gateways
 
 logger = logging.getLogger(__name__)
 
@@ -79,6 +80,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.redis = redis
         app.state.rate_limiter = RateLimiter(redis, enabled=settings.rate_limit_enabled)
         app.state.email_sender = build_email_sender(settings)
+        # Gateways are built from environment credentials; tests inject an HTTP transport.
+        app.state.gateways = build_gateways(settings, getattr(app.state, "gateway_transport", None))
         await verify_database_role(engine, settings)
         logger.info("%s API started (environment=%s)", settings.app_name, settings.environment)
         try:

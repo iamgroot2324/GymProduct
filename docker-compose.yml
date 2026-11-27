@@ -2,7 +2,7 @@
 #
 #   Infrastructure only (run the API on your machine):
 #     docker compose up -d postgres redis mailpit
-#   Full stack including the API container:
+#   Full stack including the API and background-job worker containers:
 #     docker compose up -d --build
 #
 # Values come from the repository-root `.env` file (copy `.env.example`).
@@ -75,6 +75,24 @@ services:
     environment: *backend-env
     ports:
       - "127.0.0.1:8000:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+
+  # Background jobs: reminders (hourly) and online-payment reconciliation (every 10 min).
+  # Single container running the worker with an embedded beat scheduler; in production run
+  # exactly one `celery -A app.worker beat` plus any number of workers instead.
+  worker:
+    build: ./backend
+    restart: unless-stopped
+    command: ["celery", "-A", "app.worker", "worker", "--beat", "--loglevel=info",
+              "--schedule=/tmp/celerybeat-schedule"]
+    env_file: .env
+    environment: *backend-env
     depends_on:
       migrate:
         condition: service_completed_successfully

@@ -31,6 +31,7 @@ from app.db.session import set_rls_context
 from app.models import AuthSession, ClientType, User
 from app.services import auth as auth_service
 from app.services.email import EmailSender
+from app.services.gateways.base import PaymentGateway
 from app.services.tenancy import GymContext, resolve_gym_context
 
 # --- Infrastructure -----------------------------------------------------------------
@@ -185,3 +186,21 @@ SubscriptionsCreator = Annotated[
 SubscriptionsCanceller = Annotated[
     GymContext, Depends(require_permission(Permission.SUBSCRIPTIONS_CANCEL))
 ]
+PaymentsReader = Annotated[GymContext, Depends(require_permission(Permission.PAYMENTS_READ))]
+PaymentsRecorder = Annotated[GymContext, Depends(require_permission(Permission.PAYMENTS_RECORD))]
+PaymentsVerifier = Annotated[GymContext, Depends(require_permission(Permission.PAYMENTS_VERIFY))]
+PaymentsRefunder = Annotated[GymContext, Depends(require_permission(Permission.PAYMENTS_REFUND))]
+InvoicesReader = Annotated[GymContext, Depends(require_permission(Permission.INVOICES_READ))]
+InvoicesManager = Annotated[GymContext, Depends(require_permission(Permission.INVOICES_MANAGE))]
+FinanceReader = Annotated[GymContext, Depends(require_permission(Permission.FINANCE_READ))]
+FinanceAdmin = Annotated[GymContext, Depends(require_permission(Permission.FINANCE_SETTINGS))]
+NotificationsReader = Annotated[
+    GymContext, Depends(require_permission(Permission.NOTIFICATIONS_READ))
+]
+
+
+def get_gateways(request: Request) -> dict[str, PaymentGateway]:
+    return cast(dict[str, PaymentGateway], request.app.state.gateways)
+
+
+GatewaysDep = Annotated[dict[str, PaymentGateway], Depends(get_gateways)]

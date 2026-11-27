@@ -24,7 +24,16 @@ export type Permission =
   | "plans:manage"
   | "subscriptions:read"
   | "subscriptions:create"
-  | "subscriptions:cancel";
+  | "subscriptions:cancel"
+  | "payments:read"
+  | "payments:record"
+  | "payments:verify"
+  | "payments:refund"
+  | "invoices:read"
+  | "invoices:manage"
+  | "finance:read"
+  | "finance:settings"
+  | "notifications:read";
 export type GymStatus = "active" | "suspended";
 export type MembershipStatus = "active" | "suspended";
 export type InvitationStatus = "pending" | "accepted" | "revoked" | "expired";

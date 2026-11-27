@@ -1,0 +1,71 @@
+"""Celery application (Redis broker).
+
+Run a worker with the beat scheduler (Windows needs the solo pool):
+    celery -A app.worker worker --beat --loglevel=info            # macOS / Linux
+    celery -A app.worker worker --beat --pool=solo --loglevel=info  # Windows
+Production: run `celery -A app.worker beat` once and any number of workers separately.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from typing import Any
+
+from celery import Celery
+from celery.schedules import crontab
+from redis.exceptions import RedisError
+from sqlalchemy.exc import OperationalError
+
+from app.core.config import get_settings
+from app.core.logging import configure_logging
+
+settings = get_settings()
+configure_logging(settings.log_level, json_logs=settings.environment != "development")
+logger = logging.getLogger(__name__)
+
+celery_app = Celery("gymnexus", broker=settings.redis_url)
+celery_app.conf.update(
+    task_acks_late=True,  # a crashed worker's task is redelivered
+    task_reject_on_worker_lost=True,
+    worker_prefetch_multiplier=1,
+    timezone="UTC",
+    beat_schedule={
+        # Reminders are deduplicated, so an hourly run is safe and catches every gym's
+        # local morning regardless of time zone.
+        "send-reminders": {"task": "gymnexus.run_reminders", "schedule": crontab(minute=5)},
+        "reconcile-online-payments": {
+            "task": "gymnexus.reconcile_online_payments",
+            "schedule": crontab(minute="*/10"),
+        },
+    },
+)
+
+TRANSIENT = (OperationalError, RedisError, ConnectionError, TimeoutError, OSError)
+
+
+@celery_app.task(
+    name="gymnexus.run_reminders",
+    autoretry_for=TRANSIENT,
+    retry_backoff=True,
+    retry_backoff_max=600,
+    max_retries=5,
+)
+def run_reminders_task() -> dict[str, Any]:
+    from app.jobs import run_reminders
+
+    result = asyncio.run(run_reminders(settings))
+    logger.info("Reminders run for %d gym(s)", len(result))
+    return result
+
+
+@celery_app.task(
+    name="gymnexus.reconcile_online_payments",
+    autoretry_for=TRANSIENT,
+    retry_backoff=True,
+    max_retries=5,
+)
+def reconcile_online_payments_task() -> dict[str, Any]:
+    from app.jobs import reconcile_online_payments
+
+    return asyncio.run(reconcile_online_payments(settings))

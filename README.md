@@ -3,9 +3,11 @@
 Multi-tenant gym management SaaS. Gyms register independently and manage their own data;
 one secure FastAPI backend serves the Next.js web dashboard and the Expo mobile app.
 
-**Status:** Milestone 1 (authentication & gym onboarding) and Milestone 2 (member management,
-membership plans and subscriptions) are implemented and tested.
+**Status:** Milestone 1 (authentication & gym onboarding), Milestone 2 (member management,
+membership plans and subscriptions) and Milestone 3 (payments, invoices, refunds, eSewa/Khalti,
+financial reports and reminders) are implemented and tested.
 Database schema, RLS and money/date rules: [docs/DATABASE.md](docs/DATABASE.md).
+Payments, gateways and reminders: [docs/PAYMENTS.md](docs/PAYMENTS.md).
 See [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) for the roadmap
 (members, payments, attendance, trainers, AI receptionist, analytics, SaaS billing).
 
@@ -16,6 +18,7 @@ backend/              FastAPI API (Python 3.12+), SQLAlchemy 2 async, Alembic, p
   app/core/           settings, security (Argon2id, JWT), RBAC, errors, rate limiting
   app/models/         SQLAlchemy models          app/schemas/   Pydantic request/response models
   app/services/       business logic             app/api/       routers + auth/tenant dependencies
+  app/services/gateways/  eSewa + Khalti adapters  app/worker.py  Celery app (reminders, reconciliation)
   alembic/            migrations (incl. PostgreSQL row-level-security policies)
   tests/              unit + integration tests (real PostgreSQL + Redis)
   scripts/smoke_test.py  end-to-end check against a running API
@@ -23,8 +26,8 @@ web/                  Next.js 16 + TypeScript + Tailwind dashboard
 mobile/               React Native + Expo (expo-router) app
 packages/api-client/  shared TypeScript API contract + client used by web and mobile
 infra/postgres/init/  first-boot script: least-privileged app role + test database
-docs/                 implementation plan
-docker-compose.yml    PostgreSQL 17, Redis 7.4, Mailpit (dev SMTP), migrate job, API
+docs/                 implementation plan, database and payments reference
+docker-compose.yml    PostgreSQL 17, Redis 7.4, Mailpit (dev SMTP), migrate job, API, Celery worker
 ```
 
 ## Prerequisites
@@ -122,10 +125,24 @@ them as the same site and sends the refresh cookie.
 
 See [mobile/README.md](mobile/README.md) (Expo; Android emulator, iOS simulator or Expo Go).
 
+### Background jobs (reminders, payment reconciliation)
+
+```powershell
+# Windows (from backend/) - Celery needs the solo pool on Windows
+.\.venv\Scripts\celery.exe -A app.worker worker --beat --pool=solo --loglevel=info
+```
+```bash
+# macOS / Linux (from backend/, venv active)
+celery -A app.worker worker --beat --loglevel=info
+```
+
+The worker uses Redis as its broker. In production run exactly one `celery -A app.worker beat`
+and any number of workers. Reminders can also be triggered from the web app (Finance settings).
+
 ### Alternative: API in Docker
 
 ```bash
-docker compose up -d --build     # postgres, redis, mailpit, migrate (one-shot), api on :8000
+docker compose up -d --build     # postgres, redis, mailpit, migrate (one-shot), api on :8000, worker
 ```
 
 ### Verify a running system
@@ -153,12 +170,12 @@ must be named `*_test`; the suite refuses anything else because it truncates tab
 .\.venv\Scripts\python.exe -m pytest
 .\.venv\Scripts\ruff.exe check .
 .\.venv\Scripts\ruff.exe format --check .
-.\.venv\Scripts\mypy.exe app alembic/env.py
+.\.venv\Scripts\mypy.exe app tests alembic/env.py
 .\.venv\Scripts\alembic.exe check          # models and migrations are in sync
 ```
 ```bash
 # macOS / Linux (from backend/, venv active)
-pytest && ruff check . && ruff format --check . && mypy app alembic/env.py && alembic check
+pytest && ruff check . && ruff format --check . && mypy app tests alembic/env.py && alembic check
 ```
 ```bash
 # Web (from web/)
@@ -177,7 +194,7 @@ Backend variables (root `.env`; real environment variables take precedence):
 | `ENVIRONMENT` | `development` | `production` enables strict checks (secure cookies, no placeholder secrets, HSTS, fails if the DB role bypasses RLS) |
 | `DATABASE_URL` | — (required) | `postgresql+asyncpg://` URL of the **runtime** role (`gymnexus_app`) |
 | `MIGRATION_DATABASE_URL` | — | URL of the schema-owner role, used only by Alembic |
-| `REDIS_URL` | `redis://localhost:6379/0` | rate limiting |
+| `REDIS_URL` | `redis://localhost:6379/0` | rate limiting and the Celery broker |
 | `JWT_SECRET_KEY` | — (required) | ≥ 32 random characters |
 | `JWT_ISSUER` / `JWT_AUDIENCE` | `gymnexus-api` / `gymnexus-clients` | JWT claims, validated on every request |
 | `ACCESS_TOKEN_TTL_MINUTES` | `15` | access-token lifetime |
@@ -191,6 +208,13 @@ Backend variables (root `.env`; real environment variables take precedence):
 | `RATE_LIMIT_ENABLED` and `RATE_LIMIT_*` | see `.env.example` | `<count>/<period>`, e.g. `10/minute`, `5/15minutes` |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_STARTTLS`, `SMTP_SSL`, `EMAIL_FROM` | email disabled when `SMTP_HOST` is empty | invitation emails |
 | `ENABLE_API_DOCS`, `LOG_LEVEL` | `true`, `INFO` | Swagger UI, logging |
+| `PUBLIC_API_URL` | `http://localhost:8000` | API base reachable by payers' browsers (payment return URLs) |
+| `ESEWA_ENVIRONMENT`, `ESEWA_PRODUCT_CODE`, `ESEWA_SECRET_KEY` | `sandbox`, –, – | eSewa ePay v2; disabled while the secret is empty |
+| `KHALTI_ENVIRONMENT`, `KHALTI_SECRET_KEY` | `sandbox`, – | Khalti KPG-2; disabled while the key is empty |
+| `GATEWAY_TIMEOUT_SECONDS` | `15` | provider HTTP timeout |
+| `ONLINE_PAYMENT_TIMEOUT_MINUTES` | `60` | when a checkout the provider has no record of becomes failed |
+
+SMTP settings are also used for reminder emails (only to members whose consent is recorded).
 
 Docker compose also reads `POSTGRES_DB`, `POSTGRES_TEST_DB`, `POSTGRES_USER`,
 `POSTGRES_PASSWORD`, `POSTGRES_APP_USER`, `POSTGRES_APP_PASSWORD`.
@@ -236,8 +260,36 @@ All endpoints are under `/api/v1`. Errors always use
 | `POST /gyms/{gym_id}/subscriptions/{id}/renew` | bearer | `subscriptions:create` | new subscription after the current one (same plan by default) |
 | `POST /gyms/{gym_id}/subscriptions/{id}/cancel` | bearer | `subscriptions:cancel` | cancel upcoming/current (`reason` required) |
 
+### Payments, invoices and finance (Milestone 3)
+
+All under `/gyms/{gym_id}` unless noted. Full behaviour: [docs/PAYMENTS.md](docs/PAYMENTS.md).
+
+| Method & path | Permission | Description |
+|---|---|---|
+| `GET /invoices` | `invoices:read` | list; `status` (incl. `overdue`), `member_id`, `q`, `date_from`, `date_to`, `outstanding` |
+| `GET /invoices/{id}` · `GET /invoices/{id}/pdf` · `GET /invoices/{id}/payments` | `invoices:read` | details with items · PDF (`?download=true`) · payments |
+| `PATCH /invoices/{id}` · `POST /invoices/{id}/cancel` | `invoices:manage` | due date/notes · cancel (reason; refused while money is attached) |
+| `POST /invoices/from-subscription/{subscription_id}` | `invoices:manage` | invoice a subscription sold before M3 |
+| `POST /invoices/{id}/payments` | `payments:record` | cash / bank_transfer / other; partial allowed; `idempotency_key` or `Idempotency-Key` header |
+| `POST /invoices/{id}/online-payments` | `payments:record` | start eSewa/Khalti checkout (payment stays pending until verified) |
+| `GET /payments` · `GET /payments/{id}` | `payments:read` | list (`status`, `method`, `member_id`, `invoice_id`, `q`, dates) · details with refunds |
+| `POST /payments/{id}/approve` · `/reject` | `payments:verify` | pending bank transfers (reject needs a reason) |
+| `POST /payments/{id}/cancel` | `payments:record` | cancel a pending manual payment (reason) |
+| `POST /payments/{id}/verify` | `payments:record` | re-check an online payment with the provider (read-only query of the truth) |
+| `POST /payments/{id}/refunds` | `payments:refund` | full or partial refund with reason |
+| `PUT` · `GET /payments/{id}/proof` | `payments:record` · `payments:read` | transfer proof (PDF/JPEG/PNG/WebP, max 5 MB) |
+| `GET /payments/{id}/receipt.pdf` | `payments:read` | receipt PDF for completed payments |
+| `GET /payments/esewa/return` · `GET /payments/khalti/return` (no gym prefix) | – | provider redirects; verified server-side, then 303 to the web result page |
+| `GET` · `PATCH /finance/settings` | `payments:read` · `finance:settings` | tax, numbering, methods, bank details, reminders |
+| `GET /finance/gateways` | `payments:read` | eSewa/Khalti configured / environment / enabled (never secrets) |
+| `GET /finance/summary` · `/finance/revenue` · `/finance/export.csv` | `finance:read` | dashboard figures · daily/monthly series · CSV |
+| `POST /reminders/run` | `finance:settings` | run this gym's reminders now |
+| `GET /notifications` · `POST /notifications/{id}/read` | `notifications:read` | in-app/email notification history |
+| `GET` · `PUT /members/{id}/notification-preferences` | `members:read` · `members:update` | record email-reminder consent |
+
 **Money** is exchanged as decimal strings with 2 places (`"1499.99"`) and stored as
-`NUMERIC(12,2)`; it is never a float. Subscriptions are created `unpaid`.
+`NUMERIC(12,2)`; it is never a float. Subscriptions start `unpaid`; their payment status
+follows their invoice (`partially_paid`, `paid`).
 
 **Token transport.** Send `X-Client-Type: mobile` to receive the refresh token in the JSON
 body (store it in the device keystore). Web clients (default) get it as an HttpOnly cookie
@@ -260,6 +312,9 @@ scoped to `/api/v1/auth` and should keep the access token in memory only.
 | `plans:manage` | ✓ | ✓ | | |
 | `subscriptions:read` / `subscriptions:create` | ✓ | ✓ | ✓ | |
 | `subscriptions:cancel` | ✓ | ✓ | | |
+| `payments:read` / `payments:record` / `invoices:read` / `notifications:read` | ✓ | ✓ | ✓ | |
+| `payments:verify` / `payments:refund` / `invoices:manage` | ✓ | ✓ | | |
+| `finance:read` / `finance:settings` | ✓ | ✓ | | |
 
 Owners can invite/manage managers, receptionists and trainers; managers can invite/manage
 receptionists and trainers. Nobody can change their own role, and owners cannot be modified
@@ -309,13 +364,18 @@ they cannot search by email or phone. The `member` role (customer self-service) 
 - No email verification or password reset yet (planned with SaaS administration, M5).
 - One organization per owner account and one gym per organization at onboarding; adding
   branches to an organization is planned (M5).
-- Expired sessions, refresh tokens and invitations are not purged yet; a Celery Beat cleanup
-  job arrives with background jobs (M3).
+- Expired sessions, refresh tokens and invitations are not purged yet (the Celery worker now
+  exists; a cleanup task is still to be added).
 - Rate limiting fails open if Redis is unavailable (readiness reports it).
 - Web route protection is client-side UX; all authorization is enforced by the API.
-- Subscriptions are always `unpaid`; recording payments (cash, bank transfer, online) is M3.
+- Payments: no credit balances (overpayment is refused); eSewa/Khalti refunds must be made in
+  the provider dashboards and then recorded; no provider webhooks (neither offers them for these
+  products), so reconciliation polls every 10 minutes.
+- Khalti has only been tested against a simulated provider (no sandbox key available); see
+  [docs/PAYMENTS.md](docs/PAYMENTS.md) for how to obtain one.
+- PDFs use built-in Latin-1 fonts; non-Latin characters (e.g. Devanagari names) print as `?`.
 - Member search uses `ILIKE` with B-tree indexes; very large gyms may want trigram indexes.
 - Member photos are stored in PostgreSQL (max 2 MB each); move to object storage if volumes grow.
 - Mobile: no photo upload/display, no plan management or subscription cancellation (web only),
   dates are typed as `YYYY-MM-DD`; the mobile app has not been run on a physical device.
-- Expiry tracking is computed on read; automated reminders arrive with background jobs (M3).
+- Expiry tracking is computed on read; reminders run hourly via the Celery worker.

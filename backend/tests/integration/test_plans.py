@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest_asyncio
 from httpx import AsyncClient
 
@@ -56,7 +58,7 @@ async def test_templates_cover_standard_durations(client: AsyncClient, owner: Me
 
 async def test_invalid_price_and_duration(client: AsyncClient, owner: Member) -> None:
     base = {"name": "P", "price": "100.00", "duration_value": 1, "duration_unit": "months"}
-    cases = [
+    cases: list[tuple[dict[str, Any], str | None]] = [
         ({"price": "-1.00"}, "price"),
         ({"price": "10.999"}, "price"),  # more than 2 decimal places
         ({"price": "abc"}, "price"),
@@ -129,7 +131,7 @@ async def test_search_and_filter_plans(client: AsyncClient, owner: Member) -> No
     await client.post(plans_url(owner, f"/{yearly['id']}/deactivate"), headers=bearer(owner.token))
     headers = bearer(owner.token)
 
-    async def names(**params: object) -> list[str]:
+    async def names(**params: Any) -> list[str]:
         return [
             p["name"]
             for p in (await client.get(plans_url(owner), params=params, headers=headers)).json()[

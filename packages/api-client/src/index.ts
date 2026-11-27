@@ -1,5 +1,6 @@
 export * from "./client";
 export * from "./errors";
+export * from "./finance-types";
 export * from "./membership-types";
 export * from "./types";
 export * from "./validation";

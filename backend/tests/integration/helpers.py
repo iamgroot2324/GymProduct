@@ -208,3 +208,54 @@ async def assign(
         json={"plan_id": plan_id, **fields},
         headers=bearer(actor.token),
     )
+
+
+# --- Milestone 3 helpers ------------------------------------------------------------------
+
+
+async def sell(
+    client: AsyncClient,
+    actor: Member,
+    *,
+    price: str = "1500.00",
+    discount: str = "0.00",
+    **member_fields: Any,
+) -> dict[str, Any]:
+    """Register a member, create a plan and sell it; returns member, subscription, invoice."""
+    member = await create_member(client, actor, **member_fields)
+    plan = await create_plan(client, actor, name=f"Plan {member['member_code']}", price=price)
+    sub = await assign(client, actor, member["id"], plan["id"], discount_amount=discount)
+    assert sub.status_code == 201, sub.text
+    invoices = await client.get(
+        f"{API}/gyms/{actor.gym_id}/invoices",
+        params={"member_id": member["id"]},
+        headers=bearer(actor.token),
+    )
+    assert invoices.status_code == 200, invoices.text
+    return {"member": member, "subscription": sub.json(), "invoice": invoices.json()["items"][0]}
+
+
+async def pay(
+    client: AsyncClient,
+    actor: Member,
+    invoice_id: str,
+    amount: str,
+    method: str = "cash",
+    **fields: Any,
+) -> Response:
+    return await client.post(
+        f"{API}/gyms/{actor.gym_id}/invoices/{invoice_id}/payments",
+        json={"method": method, "amount": amount, **fields},
+        headers=bearer(actor.token),
+    )
+
+
+async def enable_methods(
+    client: AsyncClient, actor: Member, methods: list[str], **extra: Any
+) -> None:
+    response = await client.patch(
+        f"{API}/gyms/{actor.gym_id}/finance/settings",
+        json={"enabled_methods": methods, **extra},
+        headers=bearer(actor.token),
+    )
+    assert response.status_code == 200, response.text

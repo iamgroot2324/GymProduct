@@ -103,6 +103,21 @@ class Settings(BaseSettings):
     smtp_timeout_seconds: float = Field(default=10.0, gt=0, le=60)
     email_from: str = "GymNexus AI <no-reply@localhost>"
 
+    # --- Online payment gateways (credentials only ever come from the environment) --------
+    # Public base URL of this API, used for gateway return/callback URLs.
+    public_api_url: str = "http://localhost:8000"
+    gateway_timeout_seconds: float = Field(default=15.0, gt=0, le=60)
+    # eSewa ePay v2 (https://developer.esewa.com.np/pages/Epay). Empty = disabled.
+    esewa_environment: Literal["sandbox", "production"] = "sandbox"
+    esewa_product_code: str | None = None
+    esewa_secret_key: SecretStr | None = None
+    # Khalti Web Checkout / KPG-2 (https://docs.khalti.com/khalti-epayment/). Empty = disabled.
+    khalti_environment: Literal["sandbox", "production"] = "sandbox"
+    khalti_secret_key: SecretStr | None = None
+    # After this long, a checkout the provider has no record of (eSewa NOT_FOUND) is marked
+    # failed. Before that it stays pending: the payer may still be on the provider's page.
+    online_payment_timeout_minutes: int = Field(default=60, ge=5, le=1440)
+
     # --- Validators -----------------------------------------------------------------
     @field_validator("cors_origins", mode="before")
     @classmethod
@@ -116,7 +131,7 @@ class Settings(BaseSettings):
     def _validate_database_urls(cls, value: str | None) -> str | None:
         return _require_asyncpg_url(value)
 
-    @field_validator("web_app_url")
+    @field_validator("web_app_url", "public_api_url")
     @classmethod
     def _strip_trailing_slash(cls, value: str) -> str:
         return value.rstrip("/")
@@ -150,6 +165,8 @@ class Settings(BaseSettings):
                 raise ValueError("JWT_SECRET_KEY still contains a placeholder value.")
             if not self.refresh_cookie_secure:
                 raise ValueError("REFRESH_COOKIE_SECURE must be true in production.")
+            if self.esewa_product_code == "EPAYTEST" and self.esewa_environment == "production":
+                raise ValueError("ESEWA_PRODUCT_CODE=EPAYTEST is the public sandbox merchant.")
         return self
 
     # --- Convenience ----------------------------------------------------------------

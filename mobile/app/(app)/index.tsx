@@ -76,6 +76,16 @@ export default function HomeScreen() {
             {can("plans:read") ? (
               <Button title="Membership plans" variant="secondary" onPress={() => router.push("/plans")} />
             ) : null}
+            {can("payments:read") ? (
+              <Button title="Payments" variant="secondary" onPress={() => router.push("/payments")} />
+            ) : null}
+            {can("payments:verify") ? (
+              <Button
+                title="Review bank transfers"
+                variant="secondary"
+                onPress={() => router.push("/payments?filter=pending_transfers")}
+              />
+            ) : null}
           </View>
         </View>
       ) : null}

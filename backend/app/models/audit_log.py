@@ -43,6 +43,21 @@ class AuditAction(StrEnum):
     SUBSCRIPTION_CREATED = "subscription.created"
     SUBSCRIPTION_RENEWED = "subscription.renewed"
     SUBSCRIPTION_CANCELLED = "subscription.cancelled"
+    BILLING_SETTINGS_UPDATED = "billing.settings_updated"
+    INVOICE_ISSUED = "invoice.issued"
+    INVOICE_UPDATED = "invoice.updated"
+    INVOICE_CANCELLED = "invoice.cancelled"
+    PAYMENT_RECORDED = "payment.recorded"
+    PAYMENT_APPROVED = "payment.approved"
+    PAYMENT_REJECTED = "payment.rejected"
+    PAYMENT_CANCELLED = "payment.cancelled"
+    PAYMENT_COMPLETED = "payment.completed"
+    PAYMENT_FAILED = "payment.failed"
+    PAYMENT_REFUNDED = "payment.refunded"
+    PAYMENT_PROOF_UPLOADED = "payment.proof_uploaded"
+    ONLINE_PAYMENT_INITIATED = "payment.online_initiated"
+    NOTIFICATION_PREFERENCES_UPDATED = "member.notification_preferences_updated"
+    REMINDERS_RUN = "reminders.run"
 
 
 class AuditLog(UUIDPrimaryKeyMixin, Base):

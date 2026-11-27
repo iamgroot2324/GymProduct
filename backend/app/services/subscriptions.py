@@ -12,6 +12,7 @@ Business rules
 
 from __future__ import annotations
 
+import contextlib
 import uuid
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -34,6 +35,7 @@ from app.models import (
     PaymentStatus,
     SubscriptionStatus,
 )
+from app.services import invoicing
 from app.services.audit import record_audit_event
 from app.services.members import get_member, gym_today
 from app.services.plans import get_plan, quote_plan
@@ -159,12 +161,17 @@ async def _create(
         },
     )
     try:
-        await db.commit()
+        await db.flush()
     except IntegrityError as exc:  # concurrent assignment raced past the check above
         await db.rollback()
         if violates_constraint(exc, "ex_member_subscriptions_no_overlap"):
             raise _overlap_error() from exc
         raise
+    # Selling a subscription issues its invoice in the same transaction (Milestone 3).
+    await invoicing.create_invoice_for_subscription(
+        db, ctx=ctx, subscription=subscription, member=member, meta=meta
+    )
+    await db.commit()
     return subscription
 
 
@@ -269,6 +276,19 @@ async def cancel_subscription(
         target_id=subscription.id,
         details={"member_id": str(member.id), "previous_status": status.value},
     )
+    # An invoice with no money held is cancelled with the subscription; otherwise it stays
+    # so that any refund is recorded explicitly before the invoice can be cancelled.
+    invoice = await invoicing.invoice_for_subscription(db, subscription.id)
+    if invoice is not None and invoice.amount_paid == 0:
+        with contextlib.suppress(ConflictError):  # pending payments: resolve first
+            await invoicing.cancel_invoice(
+                db,
+                ctx=ctx,
+                invoice_id=invoice.id,
+                reason=f"Subscription cancelled: {reason}",
+                meta=meta,
+                commit=False,
+            )
     await db.commit()
     return subscription, member
 

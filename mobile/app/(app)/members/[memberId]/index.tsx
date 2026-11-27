@@ -18,6 +18,7 @@ import { Button } from "../../../../src/components/Button";
 import { ErrorBanner } from "../../../../src/components/ErrorBanner";
 import { Screen } from "../../../../src/components/Screen";
 import { Avatar, Badge, Card, EmptyState, Field, SectionTitle } from "../../../../src/components/ui";
+import { MemberBilling } from "../../../../src/finance/MemberBilling";
 import { useGym } from "../../../../src/gym/GymProvider";
 import {
   formatDate,
@@ -228,6 +229,8 @@ export default function MemberDetailScreen() {
           ))}
         </Card>
       ) : null}
+
+      <MemberBilling memberId={current.id} />
     </Screen>
   );
 }
