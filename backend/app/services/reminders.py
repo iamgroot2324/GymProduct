@@ -16,6 +16,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from anyio import to_thread
 from sqlalchemy import exists, select
@@ -60,6 +61,7 @@ class Reminder:
     body: str
     related_type: str
     related_id: uuid.UUID
+    email: bool = True  # False: staff-only (in-app) notification
 
 
 def _later_live_subscription(sub: Any) -> Any:
@@ -212,6 +214,33 @@ async def _collect(
                 payment.id,
             )
         )
+    # Attendance: members with a current membership who have not visited recently
+    # (staff in-app only, at most once a week per member).
+    from app.services.attendance_analytics import inactive_members
+
+    for row in await inactive_members(db, gym=gym):
+        idle = await db.get(Member, row["member_id"])
+        if idle is None:  # pragma: no cover - selected a moment ago
+            continue
+        last = row["last_visit_at"]
+        reminders.append(
+            Reminder(
+                NotificationKind.MEMBER_INACTIVE,
+                f"member_inactive:{idle.id}:{year}-W{week:02d}",
+                idle,
+                f"{idle.full_name} has not visited recently",
+                f"{idle.full_name} ({idle.member_code}) has a current membership but "
+                + (
+                    f"last visited on {last.astimezone(ZoneInfo(gym.timezone)):%d %b %Y}."
+                    if last
+                    else "has not visited yet."
+                )
+                + " Consider reaching out.\n",
+                "member",
+                idle.id,
+                email=False,
+            )
+        )
     return reminders
 
 
@@ -319,7 +348,8 @@ async def run_gym_reminders(
         ):
             counts["created"] += 1
         if (
-            reminder.member.id in consent
+            reminder.email
+            and reminder.member.id in consent
             and reminder.member.email
             and await _insert(
                 db,

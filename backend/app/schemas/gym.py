@@ -6,7 +6,14 @@ from functools import lru_cache
 from typing import Annotated, Any
 from zoneinfo import available_timezones
 
-from pydantic import AfterValidator, BaseModel, StringConstraints, field_validator, model_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    Field,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 
 from app.core.rbac import GymRole, Permission
 from app.models.gym import GymStatus
@@ -124,3 +131,6 @@ class MembershipOut(BaseModel):
     status: MembershipStatus
     permissions: list[Permission]
     gym: GymSummary
+    member_id: uuid.UUID | None = Field(
+        default=None, description="For member-app logins: the linked member record."
+    )

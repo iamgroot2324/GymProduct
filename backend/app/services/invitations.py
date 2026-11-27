@@ -130,7 +130,7 @@ async def list_invitations(
     offset: int,
     now: datetime,
 ) -> tuple[list[tuple[StaffInvitation, User | None]], int]:
-    conditions = [StaffInvitation.gym_id == gym_id]
+    conditions = [StaffInvitation.gym_id == gym_id, StaffInvitation.role != GymRole.MEMBER.value]
     pending = StaffInvitation.status == InvitationStatus.PENDING.value
     if status is InvitationStatus.PENDING:
         conditions += [pending, StaffInvitation.expires_at > now]
@@ -263,6 +263,10 @@ async def accept_invitation(
             code="invitation_email_mismatch",
         )
 
+    if invitation.role == GymRole.MEMBER.value:
+        from app.services.member_access import ensure_member_linkable
+
+        await ensure_member_linkable(db, invitation)
     gym = await db.get(Gym, invitation.gym_id)
     if gym is None or gym.status != GymStatus.ACTIVE:
         raise PermissionDeniedError(
@@ -284,6 +288,7 @@ async def accept_invitation(
         role=invitation.role,
         status=MembershipStatus.ACTIVE.value,
         invited_by_user_id=invitation.invited_by_user_id,
+        member_id=invitation.member_id,
     )
     db.add(membership)
     invitation.status = InvitationStatus.ACCEPTED.value
@@ -291,7 +296,9 @@ async def accept_invitation(
     invitation.accepted_by_user_id = user.id
     record_audit_event(
         db,
-        action=AuditAction.STAFF_INVITATION_ACCEPTED,
+        action=AuditAction.MEMBER_APP_LINKED
+        if invitation.role == GymRole.MEMBER.value
+        else AuditAction.STAFF_INVITATION_ACCEPTED,
         meta=meta,
         actor_user_id=user.id,
         gym_id=gym.id,
@@ -305,5 +312,9 @@ async def accept_invitation(
         await db.rollback()
         if violates_constraint(exc, "uq_gym_memberships_gym_id_user_id"):
             raise already_member from exc
+        if violates_constraint(exc, "uq_gym_memberships_gym_id_member_id"):
+            raise ConflictError(
+                "This member already has app access.", code="member_already_linked"
+            ) from exc
         raise
     return membership, gym

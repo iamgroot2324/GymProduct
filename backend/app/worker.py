@@ -38,6 +38,10 @@ celery_app.conf.update(
             "task": "gymnexus.reconcile_online_payments",
             "schedule": crontab(minute="*/10"),
         },
+        "attendance-maintenance": {
+            "task": "gymnexus.attendance_maintenance",
+            "schedule": crontab(minute=20),
+        },
     },
 )
 
@@ -69,3 +73,15 @@ def reconcile_online_payments_task() -> dict[str, Any]:
     from app.jobs import reconcile_online_payments
 
     return asyncio.run(reconcile_online_payments(settings))
+
+
+@celery_app.task(
+    name="gymnexus.attendance_maintenance",
+    autoretry_for=TRANSIENT,
+    retry_backoff=True,
+    max_retries=5,
+)
+def attendance_maintenance_task() -> dict[str, Any]:
+    from app.jobs import attendance_maintenance
+
+    return asyncio.run(attendance_maintenance(settings))

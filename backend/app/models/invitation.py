@@ -36,7 +36,11 @@ class StaffInvitation(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "staff_invitations"
     __table_args__ = (
         CheckConstraint("email = lower(email)", name="email_lowercase"),
-        CheckConstraint(f"role IN ({_INVITABLE_ROLE_VALUES})", name="role_valid"),
+        # Staff roles, or "member" for member-app access (then member_id says which member).
+        CheckConstraint(f"role IN ({_INVITABLE_ROLE_VALUES}, 'member')", name="role_valid"),
+        CheckConstraint(
+            "(role = 'member') = (member_id IS NOT NULL)", name="member_link_consistent"
+        ),
         CheckConstraint(
             "status IN ('pending', 'accepted', 'revoked', 'expired')", name="status_valid"
         ),
@@ -55,6 +59,9 @@ class StaffInvitation(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     gym_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("gyms.id", ondelete="CASCADE"))
     email: Mapped[str] = mapped_column(String(320))
     role: Mapped[str] = mapped_column(String(20))
+    member_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("members.id", ondelete="CASCADE")
+    )
     token_hash: Mapped[str] = mapped_column(String(64), unique=True)
     status: Mapped[str] = mapped_column(
         String(20),

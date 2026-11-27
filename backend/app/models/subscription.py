@@ -68,6 +68,7 @@ class MemberSubscription(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         CheckConstraint(f"duration_unit IN ({_UNITS})", name="duration_unit_valid"),
         CheckConstraint(f"payment_status IN ({_PAYMENT})", name="payment_status_valid"),
         CheckConstraint("grace_period_days BETWEEN 0 AND 90", name="grace_period_range"),
+        CheckConstraint("max_visits IS NULL OR max_visits > 0", name="max_visits_positive"),
     )
 
     gym_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("gyms.id", ondelete="CASCADE"))
@@ -80,6 +81,8 @@ class MemberSubscription(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     duration_value: Mapped[int]
     duration_unit: Mapped[str] = mapped_column(String(10))
     grace_period_days: Mapped[int] = mapped_column(default=0, server_default=text("0"))
+    # Visit allowance for the whole period, copied from the plan at sale (None = unlimited).
+    max_visits: Mapped[int | None]
     start_date: Mapped[date]
     end_date: Mapped[date]
     price: Mapped[Decimal] = mapped_column(MONEY)

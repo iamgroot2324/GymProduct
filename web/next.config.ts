@@ -6,7 +6,11 @@ const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
   // Invitation links carry a secret token in the query string: never leak full URLs.
   { key: "Referrer-Policy", value: "no-referrer" },
-  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+  // The attendance scanner needs the camera. Allowed for this origin only (never for frames or
+  // other origins; X-Frame-Options already forbids framing). It must be document-wide because
+  // client-side navigation keeps the policy of the page that was loaded first (e.g. /login).
+  // The browser still asks the user before any camera access.
+  { key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=()" },
 ];
 
 const nextConfig: NextConfig = {

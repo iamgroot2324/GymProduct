@@ -4,6 +4,7 @@ import { ROLE_LABELS, hasPermission } from "@gymnexus/api-client";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import { MemberSelfPanel } from "@/components/attendance/MemberAttendance";
 import { Alert, Badge, Card, FullPageSpinner, StatCard } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth/AuthProvider";
@@ -27,6 +28,20 @@ const PERMISSION_LABELS: Record<string, string> = {
   "subscriptions:read": "View subscriptions",
   "subscriptions:create": "Assign and renew plans",
   "subscriptions:cancel": "Cancel subscriptions",
+  "payments:read": "View payments",
+  "payments:record": "Record payments",
+  "payments:verify": "Approve bank transfers",
+  "payments:refund": "Refund payments",
+  "invoices:read": "View invoices",
+  "invoices:manage": "Adjust and cancel invoices",
+  "finance:read": "Financial reports",
+  "finance:settings": "Tax, invoice and payment settings",
+  "notifications:read": "View notifications",
+  "attendance:read": "See who is in the gym and visit history",
+  "attendance:check_in": "Scan QR codes and check members in/out",
+  "attendance:manage": "Correct or void visits",
+  "attendance:reports": "Attendance analytics and export",
+  "self:attendance": "Your check-in code and visits",
 };
 
 export default function DashboardOverviewPage() {
@@ -59,6 +74,7 @@ export default function DashboardOverviewPage() {
         </p>
       </div>
       {gym.error && <Alert tone="error">{gym.error}</Alert>}
+      {activeMembership.member_id && gymId && <MemberSelfPanel gymId={gymId} />}
 
       {canSeeMembers && (
         <section aria-label="Member statistics" className="space-y-3">

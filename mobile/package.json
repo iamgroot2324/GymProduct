@@ -8,13 +8,15 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "lint": "expo lint",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:logic": "node --test src/attendance/logic.test.ts"
   },
   "dependencies": {
     "@expo/log-box": "^58.0.15",
     "@expo/metro-runtime": "~58.0.17",
     "@gymnexus/api-client": "file:../packages/api-client",
     "expo": "~58.1.0",
+    "expo-camera": "~58.0.14",
     "expo-constants": "~58.0.16",
     "expo-linking": "~58.0.17",
     "expo-router": "~58.0.33",
@@ -23,10 +25,13 @@
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "react-native": "0.88.1",
+    "react-native-qrcode-svg": "^6.3.56",
     "react-native-safe-area-context": "~5.11.1",
-    "react-native-screens": "~4.30.1"
+    "react-native-screens": "~4.30.1",
+    "react-native-svg": "15.16.0"
   },
   "devDependencies": {
+    "@types/node": "~26.6.11",
     "@types/react": "~19.3.0",
     "eslint": "^9.39.5",
     "eslint-config-expo": "~58.0.4",

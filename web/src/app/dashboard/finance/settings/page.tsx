@@ -14,6 +14,8 @@ export default function TaxInvoiceSettingsPage() {
   const gymId = activeMembership?.gym.id ?? "";
   const canManage = hasPermission(activeMembership, "finance:settings");
   const settings = useApiData(canManage ? `billing-settings:${gymId}` : null, () => api.finance.settings(gymId));
+  // Kept here: the form below is re-created with the saved values after every save.
+  const [saved, setSaved] = useState(false);
 
   if (!activeMembership) return null;
   if (!canManage) return <Alert tone="warning">Only owners and managers can change tax and invoice settings.</Alert>;
@@ -23,12 +25,14 @@ export default function TaxInvoiceSettingsPage() {
       <PageHeader title="Tax & invoice settings"
         description="Changes apply to invoices issued from now on. Issued invoices keep the details they were issued with." />
       {settings.error && <Alert tone="error">{settings.error}</Alert>}
+      {saved && <Alert tone="success">Settings saved.</Alert>}
       {settings.loading && !settings.data ? (
         <FullPageSpinner label="Loading settings…" />
       ) : (
         settings.data && (
           <>
-            <SettingsForm key={JSON.stringify(settings.data)} gymId={gymId} initial={settings.data} onSaved={settings.reload} />
+            <SettingsForm key={JSON.stringify(settings.data)} gymId={gymId} initial={settings.data}
+              onEdit={() => setSaved(false)} onSaved={() => { setSaved(true); settings.reload(); }} />
             <RunReminders gymId={gymId} enabled={settings.data.reminders_enabled} />
           </>
         )
@@ -43,7 +47,12 @@ function intInRange(value: string, min: number, max: number): boolean {
   return /^\d{1,3}$/.test(value) && Number(value) >= min && Number(value) <= max;
 }
 
-function SettingsForm({ gymId, initial, onSaved }: { gymId: string; initial: BillingSettings; onSaved: () => void }) {
+function SettingsForm({ gymId, initial, onSaved, onEdit }: {
+  gymId: string;
+  initial: BillingSettings;
+  onSaved: () => void;
+  onEdit: () => void;
+}) {
   const [form, setForm] = useState({
     business_name: initial.business_name ?? "",
     business_address: initial.business_address ?? "",
@@ -62,11 +71,10 @@ function SettingsForm({ gymId, initial, onSaved }: { gymId: string; initial: Bil
   });
   const [errors, setErrors] = useState<Errors>({});
   const [formError, setFormError] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
 
   function set<K extends keyof typeof form>(key: K, value: (typeof form)[K]) {
-    setSaved(false);
+    onEdit();
     setForm((current) => ({ ...current, [key]: value }));
   }
 
@@ -110,7 +118,6 @@ function SettingsForm({ gymId, initial, onSaved }: { gymId: string; initial: Bil
         expiry_reminder_days: Number(form.expiry_reminder_days),
         due_reminder_days: Number(form.due_reminder_days),
       });
-      setSaved(true);
       onSaved();
     } catch (err) {
       setFormError(describeError(err));
@@ -122,7 +129,6 @@ function SettingsForm({ gymId, initial, onSaved }: { gymId: string; initial: Bil
   return (
     <form onSubmit={submit} className="space-y-6" noValidate>
       {formError && <Alert tone="error">{formError}</Alert>}
-      {saved && <Alert tone="success">Settings saved.</Alert>}
       <Card title="Business details" description="Printed on invoices and receipts.">
         <div className="grid gap-4 sm:grid-cols-2">
           <TextField label="Business name" name="business_name" value={form.business_name} maxLength={150}

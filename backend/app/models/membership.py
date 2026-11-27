@@ -4,7 +4,7 @@ import uuid
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
-from sqlalchemy import CheckConstraint, ForeignKey, String, UniqueConstraint
+from sqlalchemy import CheckConstraint, ForeignKey, Index, String, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.rbac import GymRole
@@ -31,6 +31,17 @@ class GymMembership(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         UniqueConstraint("gym_id", "user_id"),
         CheckConstraint(f"role IN ({_ROLE_VALUES})", name="role_valid"),
         CheckConstraint("status IN ('active', 'suspended')", name="status_valid"),
+        # A member-app login is tied to exactly one member record; staff logins never are.
+        CheckConstraint(
+            "(role = 'member') = (member_id IS NOT NULL)", name="member_link_consistent"
+        ),
+        Index(
+            "uq_gym_memberships_gym_id_member_id",
+            "gym_id",
+            "member_id",
+            unique=True,
+            postgresql_where=text("member_id IS NOT NULL"),
+        ),
     )
 
     gym_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("gyms.id", ondelete="CASCADE"))
@@ -45,6 +56,9 @@ class GymMembership(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     )
     invited_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL")
+    )
+    member_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("members.id", ondelete="CASCADE")
     )
 
     gym: Mapped[Gym] = relationship(lazy="raise")

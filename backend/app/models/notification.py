@@ -29,6 +29,9 @@ class NotificationKind(StrEnum):
     INVOICE_DUE_SOON = "invoice_due_soon"
     INVOICE_OVERDUE = "invoice_overdue"  # outstanding balance past due
     PAYMENT_FAILED = "payment_failed"
+    # Attendance (Milestone 4), staff in-app only.
+    CHECK_IN_DENIED = "check_in_denied"  # suspended/expired member tried to check in
+    MEMBER_INACTIVE = "member_inactive"  # current membership but no recent visit
 
 
 class NotificationChannel(StrEnum):

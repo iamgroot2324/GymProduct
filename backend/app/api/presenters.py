@@ -55,6 +55,7 @@ def membership_out(membership: GymMembership, gym: Gym) -> MembershipOut:
         status=MembershipStatus(membership.status),
         permissions=sorted(permissions_for(membership.role)) if usable else [],
         gym=GymSummary.model_validate(gym),
+        member_id=membership.member_id,
     )
 
 

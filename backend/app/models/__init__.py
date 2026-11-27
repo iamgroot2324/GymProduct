@@ -1,6 +1,17 @@
 """ORM models. Importing this package registers every table on `Base.metadata`
 (required by Alembic autogenerate/check)."""
 
+from app.models.attendance import (
+    AttendanceEvent,
+    AttendanceEventAction,
+    AttendanceMethod,
+    AttendanceQrCredential,
+    AttendanceRecord,
+    AttendanceScanAttempt,
+    AttendanceStatus,
+    CheckOutMethod,
+    ScanOutcome,
+)
 from app.models.audit_log import AuditAction, AuditLog
 from app.models.auth_session import AuthSession, ClientType, RefreshToken
 from app.models.finance import (
@@ -36,10 +47,18 @@ from app.models.user import User
 __all__ = [
     "COLLECTED_STATUSES",
     "ONLINE_METHODS",
+    "AttendanceEvent",
+    "AttendanceEventAction",
+    "AttendanceMethod",
+    "AttendanceQrCredential",
+    "AttendanceRecord",
+    "AttendanceScanAttempt",
+    "AttendanceStatus",
     "AuditAction",
     "AuditLog",
     "AuthSession",
     "BillingSettings",
+    "CheckOutMethod",
     "ClientType",
     "GatewayEvent",
     "Gender",
@@ -69,6 +88,7 @@ __all__ = [
     "PaymentRefund",
     "PaymentStatus",
     "RefreshToken",
+    "ScanOutcome",
     "StaffInvitation",
     "SubscriptionStatus",
     "User",

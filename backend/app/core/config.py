@@ -92,6 +92,9 @@ class Settings(BaseSettings):
     rate_limit_refresh: str = "60/minute"
     rate_limit_invitation_lookup: str = "30/minute"
     rate_limit_invitation_create: str = "50/hour"
+    # Attendance QR codes: issuing (per member account) and scanning (per staff account).
+    rate_limit_qr_issue: str = "12/minute"
+    rate_limit_qr_scan: str = "60/minute"
 
     # --- Outgoing email -----------------------------------------------------------
     smtp_host: str | None = None
@@ -118,6 +121,13 @@ class Settings(BaseSettings):
     # failed. Before that it stays pending: the payer may still be on the provider's page.
     online_payment_timeout_minutes: int = Field(default=60, ge=5, le=1440)
 
+    # --- Attendance (Milestone 4) ---------------------------------------------------------
+    # Lifetime of a member's check-in QR code. Short, so a screenshot is useless quickly.
+    attendance_qr_ttl_seconds: int = Field(default=45, ge=30, le=60)
+    # A check-in still open after this many hours is closed automatically (marked
+    # auto_closed, without inventing a check-out time) so it never blocks the next visit.
+    attendance_auto_close_hours: int = Field(default=12, ge=1, le=48)
+
     # --- Validators -----------------------------------------------------------------
     @field_validator("cors_origins", mode="before")
     @classmethod
@@ -138,6 +148,8 @@ class Settings(BaseSettings):
 
     @field_validator(
         "rate_limit_register",
+        "rate_limit_qr_issue",
+        "rate_limit_qr_scan",
         "rate_limit_login_ip",
         "rate_limit_login_email",
         "rate_limit_refresh",

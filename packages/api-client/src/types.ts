@@ -33,7 +33,12 @@ export type Permission =
   | "invoices:manage"
   | "finance:read"
   | "finance:settings"
-  | "notifications:read";
+  | "notifications:read"
+  | "attendance:read"
+  | "attendance:check_in"
+  | "attendance:manage"
+  | "attendance:reports"
+  | "self:attendance";
 export type GymStatus = "active" | "suspended";
 export type MembershipStatus = "active" | "suspended";
 export type InvitationStatus = "pending" | "accepted" | "revoked" | "expired";
@@ -104,6 +109,8 @@ export interface Membership {
   /** Computed by the server from the role. Use for UI only; the API always re-checks. */
   permissions: Permission[];
   gym: GymSummary;
+  /** Member-app logins (role "member"): the linked member record. */
+  member_id?: string | null;
 }
 
 export interface Organization {

@@ -13,6 +13,7 @@ const NAV: ReadonlyArray<{ href: string; label: string; permission: Permission }
   { href: "/dashboard", label: "Overview", permission: "gym:read" },
   { href: "/dashboard/members", label: "Members", permission: "members:read" },
   { href: "/dashboard/plans", label: "Plans", permission: "plans:read" },
+  { href: "/dashboard/attendance", label: "Attendance", permission: "attendance:read" },
   { href: "/dashboard/finance", label: "Finance", permission: "finance:read" },
   { href: "/dashboard/invoices", label: "Invoices", permission: "invoices:read" },
   { href: "/dashboard/payments", label: "Payments", permission: "payments:read" },

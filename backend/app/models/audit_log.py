@@ -58,6 +58,14 @@ class AuditAction(StrEnum):
     ONLINE_PAYMENT_INITIATED = "payment.online_initiated"
     NOTIFICATION_PREFERENCES_UPDATED = "member.notification_preferences_updated"
     REMINDERS_RUN = "reminders.run"
+    # Attendance (Milestone 4)
+    ATTENDANCE_MANUAL_CHECK_IN = "attendance.manual_check_in"
+    ATTENDANCE_MANUAL_CHECK_OUT = "attendance.manual_check_out"
+    ATTENDANCE_CORRECTED = "attendance.corrected"
+    ATTENDANCE_VOIDED = "attendance.voided"
+    MEMBER_APP_INVITED = "member_app.invited"
+    MEMBER_APP_LINKED = "member_app.linked"
+    MEMBER_APP_ACCESS_REVOKED = "member_app.access_revoked"
 
 
 class AuditLog(UUIDPrimaryKeyMixin, Base):

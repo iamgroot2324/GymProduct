@@ -16,7 +16,7 @@ class GymRole(StrEnum):
     MANAGER = "manager"
     RECEPTIONIST = "receptionist"
     TRAINER = "trainer"
-    # Reserved for gym customers using the member app (member management milestone).
+    # Gym customers using the member app (linked to a `members` row; Milestone 4).
     MEMBER = "member"
 
 
@@ -51,6 +51,14 @@ class Permission(StrEnum):
     FINANCE_READ = "finance:read"  # revenue dashboard, reports, CSV export
     FINANCE_SETTINGS = "finance:settings"  # tax/invoice settings, payment methods, reminders
     NOTIFICATIONS_READ = "notifications:read"
+    # Attendance (Milestone 4)
+    ATTENDANCE_READ = "attendance:read"  # current visitors and attendance history
+    ATTENDANCE_CHECK_IN = "attendance:check_in"  # scan QR codes, manual check-in/out
+    ATTENDANCE_MANAGE = "attendance:manage"  # correct or void attendance records
+    ATTENDANCE_REPORTS = "attendance:reports"  # analytics and CSV export
+    # Member app: the signed-in member's own QR code, eligibility and visits. Only
+    # memberships linked to a member record (role "member") can use these endpoints.
+    SELF_ATTENDANCE = "self:attendance"
 
 
 ROLE_PERMISSIONS: Mapping[GymRole, frozenset[Permission]] = {
@@ -77,14 +85,23 @@ ROLE_PERMISSIONS: Mapping[GymRole, frozenset[Permission]] = {
             Permission.PAYMENTS_RECORD,
             Permission.INVOICES_READ,
             Permission.NOTIFICATIONS_READ,
+            # Runs the front-desk scanner; corrections, voids and reports are for managers.
+            Permission.ATTENDANCE_READ,
+            Permission.ATTENDANCE_CHECK_IN,
         }
     ),
     # Trainers see only what training needs: name, code, status, age/gender, emergency
     # contact and whether the membership is current - no contact details, notes or money.
+    # Trainers may also see who is in the gym and past visits (names and codes only).
     GymRole.TRAINER: frozenset(
-        {Permission.GYM_READ, Permission.MEMBERS_READ, Permission.PLANS_READ}
+        {
+            Permission.GYM_READ,
+            Permission.MEMBERS_READ,
+            Permission.PLANS_READ,
+            Permission.ATTENDANCE_READ,
+        }
     ),
-    GymRole.MEMBER: frozenset({Permission.GYM_READ}),
+    GymRole.MEMBER: frozenset({Permission.GYM_READ, Permission.SELF_ATTENDANCE}),
 }
 
 # Which roles an actor may invite, assign, change or remove. Owners are never managed

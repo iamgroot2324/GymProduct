@@ -70,6 +70,18 @@ export default function HomeScreen() {
             />
           ) : null}
           <View style={styles.actions}>
+            {can("self:attendance") && activeMembership.member_id ? (
+              <>
+                <Button title="My check-in code" onPress={() => router.push("/attendance/my-code")} />
+                <Button title="My visits" variant="secondary" onPress={() => router.push("/attendance/my-visits")} />
+              </>
+            ) : null}
+            {can("attendance:check_in") ? (
+              <Button title="Scan check-in" onPress={() => router.push("/attendance/scan")} />
+            ) : null}
+            {can("attendance:read") ? (
+              <Button title="In the gym now" variant="secondary" onPress={() => router.push("/attendance/current")} />
+            ) : null}
             {can("members:read") ? (
               <Button title="Members" onPress={() => router.push("/members")} />
             ) : null}
@@ -159,8 +171,8 @@ function NoGymYet() {
         Gym owners: create your organization and first gym on the GymNexus web dashboard.
       </Text>
       <Text style={typography.body}>
-        Staff: open the invitation link your gym sent you (signed in with the invited email) to
-        join. Then pull down here to refresh.
+        Staff and members: open the invitation link your gym sent you (signed in with the invited
+        email) to join. Then pull down here to refresh.
       </Text>
     </View>
   );

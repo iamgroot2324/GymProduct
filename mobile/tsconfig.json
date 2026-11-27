@@ -3,7 +3,9 @@
   "compilerOptions": {
     "strict": true,
     "noFallthroughCasesInSwitch": true,
-    "noImplicitOverride": true
+    "noImplicitOverride": true,
+    // Lets Node-run unit tests import "./logic.ts" (type-checked here, never emitted).
+    "allowImportingTsExtensions": true
   },
   "include": ["**/*.ts", "**/*.tsx", ".expo/types/**/*.ts", "expo-env.d.ts"]
 }

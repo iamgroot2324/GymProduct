@@ -3,6 +3,7 @@ from __future__ import annotations
 from fastapi import APIRouter
 
 from app.api.v1.routes import (
+    attendance,
     audit,
     auth,
     finance,
@@ -34,3 +35,4 @@ api_router.include_router(invoices.router)
 api_router.include_router(payments.router)
 api_router.include_router(payments.public_router)
 api_router.include_router(finance.router)
+api_router.include_router(attendance.router)

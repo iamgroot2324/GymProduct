@@ -22,6 +22,7 @@ export default function PaymentMethodsPage() {
   const { activeMembership } = useAuth();
   const gymId = activeMembership?.gym.id ?? "";
   const canManage = hasPermission(activeMembership, "finance:settings");
+  const [saved, setSaved] = useState(false);
   const data = useApiData(canManage ? `payment-methods:${gymId}` : null, async () => {
     const [settings, gateways] = await Promise.all([api.finance.settings(gymId), api.finance.gateways(gymId)]);
     return { settings, gateways };
@@ -35,6 +36,7 @@ export default function PaymentMethodsPage() {
       <PageHeader title="Payment methods"
         description="Choose which payment methods this gym accepts and check the online payment providers." />
       {data.error && <Alert tone="error">{data.error}</Alert>}
+      {saved && <Alert tone="success">Payment methods saved.</Alert>}
       {data.loading && !data.data ? (
         <FullPageSpinner label="Loading payment settings…" />
       ) : (
@@ -42,7 +44,8 @@ export default function PaymentMethodsPage() {
           <>
             <GatewayCards gateways={data.data.gateways} />
             <MethodsForm key={JSON.stringify(data.data.settings)} gymId={gymId}
-              settings={data.data.settings} gateways={data.data.gateways} onSaved={data.reload} />
+              settings={data.data.settings} gateways={data.data.gateways}
+              onEdit={() => setSaved(false)} onSaved={() => { setSaved(true); data.reload(); }} />
           </>
         )
       )}
@@ -82,31 +85,31 @@ function GatewayCards({ gateways }: { gateways: GatewayStatus[] }) {
   );
 }
 
-function MethodsForm({ gymId, settings, gateways, onSaved }: {
+function MethodsForm({ gymId, settings, gateways, onSaved, onEdit }: {
   gymId: string;
   settings: BillingSettings;
   gateways: GatewayStatus[];
   onSaved: () => void;
+  onEdit: () => void;
 }) {
   const [enabled, setEnabled] = useState<PaymentMethod[]>(settings.enabled_methods);
   const [labels, setLabels] = useState(settings.other_method_labels.join(", "));
   const [bankDetails, setBankDetails] = useState(settings.bank_details ?? "");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
 
   const configured = (method: PaymentMethod) =>
     method !== "esewa" && method !== "khalti" ? true : Boolean(gateways.find((g) => g.provider === method)?.configured);
 
   function toggle(method: PaymentMethod) {
-    setSaved(false);
+    onEdit();
     setEnabled((current) => (current.includes(method) ? current.filter((m) => m !== method) : [...current, method]));
   }
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     setError(null);
-    setSaved(false);
+    onEdit();
     const otherLabels = labels.split(",").map((l) => l.trim()).filter(Boolean);
     if (enabled.length === 0) return setError("Enable at least one payment method.");
     if (enabled.includes("other") && otherLabels.length === 0) {
@@ -119,7 +122,6 @@ function MethodsForm({ gymId, settings, gateways, onSaved }: {
         other_method_labels: otherLabels,
         bank_details: bankDetails.trim() || null,
       });
-      setSaved(true);
       onSaved();
     } catch (err) {
       setError(describeError(err));
@@ -132,7 +134,6 @@ function MethodsForm({ gymId, settings, gateways, onSaved }: {
     <Card title="Accepted methods">
       <form onSubmit={submit} className="space-y-5">
         {error && <Alert tone="error">{error}</Alert>}
-        {saved && <Alert tone="success">Payment methods saved.</Alert>}
         <fieldset className="space-y-2">
           <legend className="sr-only">Payment methods</legend>
           {METHODS.map((method) => (
@@ -149,10 +150,10 @@ function MethodsForm({ gymId, settings, gateways, onSaved }: {
             </label>
           ))}
         </fieldset>
-        <TextField label="Labels for “Other” payments" name="other_method_labels" value={labels} onChange={(e) => { setLabels(e.target.value); setSaved(false); }}
+        <TextField label="Labels for “Other” payments" name="other_method_labels" value={labels} onChange={(e) => { setLabels(e.target.value); onEdit(); }}
           hint="Comma separated, e.g. Card terminal, Cheque" maxLength={400} />
         <TextAreaField label="Bank details (shown on invoices)" name="bank_details" value={bankDetails} rows={3} maxLength={500}
-          onChange={(e) => { setBankDetails(e.target.value); setSaved(false); }} />
+          onChange={(e) => { setBankDetails(e.target.value); onEdit(); }} />
         <Button type="submit" loading={saving}>Save payment methods</Button>
       </form>
     </Card>

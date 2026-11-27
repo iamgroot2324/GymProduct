@@ -27,4 +27,9 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   "finance:read": "View financial reports",
   "finance:settings": "Billing settings",
   "notifications:read": "View notifications",
+  "attendance:read": "View attendance",
+  "attendance:check_in": "Check members in and out",
+  "attendance:manage": "Correct or void attendance",
+  "attendance:reports": "Attendance reports",
+  "self:attendance": "My check-in code and visits",
 };

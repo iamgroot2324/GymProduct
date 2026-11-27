@@ -4,10 +4,12 @@ Multi-tenant gym management SaaS. Gyms register independently and manage their o
 one secure FastAPI backend serves the Next.js web dashboard and the Expo mobile app.
 
 **Status:** Milestone 1 (authentication & gym onboarding), Milestone 2 (member management,
-membership plans and subscriptions) and Milestone 3 (payments, invoices, refunds, eSewa/Khalti,
-financial reports and reminders) are implemented and tested.
+membership plans and subscriptions), Milestone 3 (payments, invoices, refunds, eSewa/Khalti,
+financial reports and reminders) and Milestone 4 (secure dynamic-QR attendance and check-in,
+member app access, attendance history and analytics) are implemented and tested.
 Database schema, RLS and money/date rules: [docs/DATABASE.md](docs/DATABASE.md).
 Payments, gateways and reminders: [docs/PAYMENTS.md](docs/PAYMENTS.md).
+QR attendance, check-in rules and analytics: [docs/ATTENDANCE.md](docs/ATTENDANCE.md).
 See [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) for the roadmap
 (members, payments, attendance, trainers, AI receptionist, analytics, SaaS billing).
 
@@ -18,7 +20,8 @@ backend/              FastAPI API (Python 3.12+), SQLAlchemy 2 async, Alembic, p
   app/core/           settings, security (Argon2id, JWT), RBAC, errors, rate limiting
   app/models/         SQLAlchemy models          app/schemas/   Pydantic request/response models
   app/services/       business logic             app/api/       routers + auth/tenant dependencies
-  app/services/gateways/  eSewa + Khalti adapters  app/worker.py  Celery app (reminders, reconciliation)
+  app/services/gateways/  eSewa + Khalti adapters  app/worker.py  Celery app (reminders, reconciliation, attendance)
+  app/services/attendance*.py  QR credentials, eligibility, check-in/out, analytics
   alembic/            migrations (incl. PostgreSQL row-level-security policies)
   tests/              unit + integration tests (real PostgreSQL + Redis)
   scripts/smoke_test.py  end-to-end check against a running API
@@ -213,6 +216,9 @@ Backend variables (root `.env`; real environment variables take precedence):
 | `KHALTI_ENVIRONMENT`, `KHALTI_SECRET_KEY` | `sandbox`, – | Khalti KPG-2; disabled while the key is empty |
 | `GATEWAY_TIMEOUT_SECONDS` | `15` | provider HTTP timeout |
 | `ONLINE_PAYMENT_TIMEOUT_MINUTES` | `60` | when a checkout the provider has no record of becomes failed |
+| `ATTENDANCE_QR_TTL_SECONDS` | `45` | check-in QR lifetime (30–60 s; single use) |
+| `ATTENDANCE_AUTO_CLOSE_HOURS` | `12` | open visits older than this are closed as `auto_closed` |
+| `RATE_LIMIT_QR_ISSUE` / `RATE_LIMIT_QR_SCAN` | `12/minute` / `60/minute` | QR issuing per member login / scanning per staff login |
 
 SMTP settings are also used for reminder emails (only to members whose consent is recorded).
 
@@ -287,6 +293,24 @@ All under `/gyms/{gym_id}` unless noted. Full behaviour: [docs/PAYMENTS.md](docs
 | `GET /notifications` · `POST /notifications/{id}/read` | `notifications:read` | in-app/email notification history |
 | `GET` · `PUT /members/{id}/notification-preferences` | `members:read` · `members:update` | record email-reminder consent |
 
+### Attendance (Milestone 4)
+
+All under `/gyms/{gym_id}`. Full behaviour: [docs/ATTENDANCE.md](docs/ATTENDANCE.md).
+
+| Method & path | Permission | Description |
+|---|---|---|
+| `POST /attendance/scan` | `attendance:check_in` | validate + consume a member QR (`{payload}`) and check in; refusals: `invalid_qr` 422, `qr_expired`/`qr_already_used` 410, eligibility codes 409 |
+| `POST /attendance/check-in` | `attendance:check_in` | manual check-in (`member_id`, mandatory `reason`), same eligibility rules |
+| `POST /attendance/{id}/check-out` · `POST /attendance/check-out` | `attendance:check_in` | check out a visit / a member's open visit |
+| `GET /attendance/current` · `GET /attendance/today` | `attendance:read` | who is in the gym · today's visits, unique visitors, scans accepted/rejected |
+| `GET /attendance` · `GET /attendance/{id}` | `attendance:read` | history (`q`, `member_id`, `status`, `method`, `date_from`, `date_to`, `include_voided`, `sort`) · one visit with its change history |
+| `PATCH /attendance/{id}` · `POST /attendance/{id}/void` | `attendance:manage` | correct times / void (reason required; history kept, audited) |
+| `GET /attendance/export.csv` · `GET /attendance/analytics` | `attendance:reports` | CSV with the history filters · trends, peak hours, weekdays, declining/inactive members |
+| `GET /members/{id}/attendance/summary` | `attendance:read` | totals, last visit, 12-week trend |
+| `GET /members/{id}/eligibility` | `attendance:check_in` | would the member be allowed in now? |
+| `GET` · `POST` · `DELETE /members/{id}/app-access` | `members:read` · `members:update` | member-app login status · invite by the member's email · remove access |
+| `POST /me/attendance-qr` · `GET /me/eligibility` · `GET /me/attendance` · `GET /me/attendance/summary` | `self:attendance` (member logins) | own QR code (45 s, single use) · eligibility · visits · statistics |
+
 **Money** is exchanged as decimal strings with 2 places (`"1499.99"`) and stored as
 `NUMERIC(12,2)`; it is never a float. Subscriptions start `unpaid`; their payment status
 follows their invoice (`partially_paid`, `paid`).
@@ -315,6 +339,12 @@ scoped to `/api/v1/auth` and should keep the access token in memory only.
 | `payments:read` / `payments:record` / `invoices:read` / `notifications:read` | ✓ | ✓ | ✓ | |
 | `payments:verify` / `payments:refund` / `invoices:manage` | ✓ | ✓ | | |
 | `finance:read` / `finance:settings` | ✓ | ✓ | | |
+| `attendance:read` | ✓ | ✓ | ✓ | ✓ |
+| `attendance:check_in` | ✓ | ✓ | ✓ | |
+| `attendance:manage` / `attendance:reports` | ✓ | ✓ | | |
+
+Member-app logins (role `member`, linked to a member record by invitation) have only `gym:read`
+and `self:attendance`: their own QR code, eligibility and visits.
 
 Owners can invite/manage managers, receptionists and trainers; managers can invite/manage
 receptionists and trainers. Nobody can change their own role, and owners cannot be modified
@@ -379,3 +409,7 @@ they cannot search by email or phone. The `member` role (customer self-service) 
 - Mobile: no photo upload/display, no plan management or subscription cancellation (web only),
   dates are typed as `YYYY-MM-DD`; the mobile app has not been run on a physical device.
 - Expiry tracking is computed on read; reminders run hourly via the Celery worker.
+- Attendance: mobile camera scanning and QR display have not been run on a physical device or
+  emulator (none available); the web scanner was tested with Chromium's fake camera. Plan access
+  restrictions are displayed, not enforced; no capacity limits or offline scanning. Members are
+  invited by staff (no self sign-up) and need an email address on their member record.

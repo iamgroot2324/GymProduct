@@ -1,3 +1,4 @@
+export * from "./attendance-types";
 export * from "./client";
 export * from "./errors";
 export * from "./finance-types";

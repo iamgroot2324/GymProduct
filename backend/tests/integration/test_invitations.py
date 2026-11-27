@@ -61,7 +61,13 @@ async def test_full_invitation_flow_assigns_role(client: AsyncClient) -> None:
     membership = accepted.json()["membership"]
     assert membership["role"] == "trainer"
     assert membership["gym"]["id"] == owner.gym_id
-    assert membership["permissions"] == ["gym:read", "members:read", "plans:read"]
+    # Milestone 4 added attendance:read (who is in the gym, visit history) for trainers.
+    assert membership["permissions"] == [
+        "attendance:read",
+        "gym:read",
+        "members:read",
+        "plans:read",
+    ]
 
     me = (await client.get(f"{API}/auth/me", headers=bearer(invitee["access_token"]))).json()
     assert [(m["gym"]["id"], m["role"]) for m in me["memberships"]] == [(owner.gym_id, "trainer")]

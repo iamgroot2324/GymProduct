@@ -70,9 +70,22 @@ authorization + PostgreSQL RLS, rate limiting, audit log, web and mobile auth sc
 - Web finance section, mobile payment features, shared client types and validators.
 - Details: [PAYMENTS.md](PAYMENTS.md).
 
-### M4 — QR attendance & check-in
-Short-lived QR credentials, web/mobile scanners, check-in/out with eligibility rules (status,
-subscription incl. grace, visit limits), attendance management, analytics and alerts.
+### M4 — QR attendance & check-in ✅
+- Member-app access: staff invite a member by email; the login is linked to the member record
+  (role `member`, permission `self:attendance`).
+- Dynamic QR credentials: 256-bit random, hashed at rest, 45 s, single use (atomic consumption),
+  newest code only, gym-scoped, rate limited; every scan logged.
+- Eligibility from the existing subscription rules (active + grace allowed; upcoming, expired,
+  cancelled refused; member status; visit limits snapshotted per subscription).
+- Check-in/out with row locks and a one-open-visit unique index; auto-close of forgotten visits;
+  manual check-in (reason), corrections and voids with full history and audit; CSV export.
+- Analytics: daily/weekly/monthly, unique/repeat visitors, peak hours, weekdays, declining and
+  inactive members. Staff alerts for refused check-ins and inactive members.
+- Web: attendance dashboard, camera scanner (jsQR) with typed/manual fallbacks, history,
+  record detail, analytics, member attendance profile, member-app invitations, member home.
+- Mobile: member QR with auto-refresh and countdown, visit history; staff scanner (expo-camera)
+  and current visitors.
+- Details: [ATTENDANCE.md](ATTENDANCE.md).
 
 ### Later — Trainers & workout plans
 Trainer assignments, workout plan templates, exercise library, member progress tracking.

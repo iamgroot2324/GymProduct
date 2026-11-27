@@ -25,6 +25,10 @@ export default function AppLayout() {
         <Stack.Screen name="payments/[paymentId]" options={{ title: "Payment" }} />
         <Stack.Screen name="invoices/[invoiceId]/index" options={{ title: "Invoice" }} />
         <Stack.Screen name="invoices/[invoiceId]/pay" options={{ title: "Record cash payment" }} />
+        <Stack.Screen name="attendance/my-code" options={{ title: "My check-in code" }} />
+        <Stack.Screen name="attendance/my-visits" options={{ title: "My visits" }} />
+        <Stack.Screen name="attendance/scan" options={{ title: "Scan check-in" }} />
+        <Stack.Screen name="attendance/current" options={{ title: "In the gym now" }} />
       </Stack>
     </GymProvider>
   );

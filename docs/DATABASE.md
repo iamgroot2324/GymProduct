@@ -9,6 +9,7 @@ between the SQLAlchemy models and the migrations.
 | `0001_identity_tenancy` | users, organizations, gyms, gym_memberships, staff_invitations, auth_sessions, refresh_tokens, audit_logs, RLS helper functions and policies |
 | `0002_members_plans_subs` | gyms.member_seq, members, member_photos, membership_plans, member_subscriptions, `btree_gist` no-overlap constraint, RLS policies |
 | `0003_payments_finance` | gym_billing_settings, invoices, invoice_items, payments, payment_proofs, payment_refunds, payment_gateway_events, notifications, member_notification_preferences, `app_gateway_reference()` and `app_active_gym_ids()` functions, RLS policies |
+| `0004_attendance` | attendance_records, attendance_events, attendance_qr_credentials, attendance_scan_attempts, gym_memberships.member_id, staff_invitations.member_id (+ role 'member'), member_subscriptions.max_visits (backfilled), new notification kinds, RLS policies |
 
 ## Roles and row-level security
 
@@ -131,3 +132,45 @@ Unique `(gym_id, channel, dedupe_key)` makes reminder creation idempotent.
 
 ### `member_notification_preferences`
 PK `member_id`: `email_reminders` consent flag, when it was recorded and by which staff user.
+
+## Attendance tables (Milestone 4)
+
+Timestamps are `timestamptz` stored in UTC; clients display them in `gyms.timezone`. See
+[ATTENDANCE.md](ATTENDANCE.md) for the rules.
+
+### `attendance_records`
+One visit: `member_id` (RESTRICT), `subscription_id` (the subscription that allowed it, RESTRICT;
+visit limits count against it), `status` ∈ checked_in/checked_out/auto_closed/voided, `method` ∈
+qr/manual, `check_in_at`, `check_out_at`, `check_out_method` ∈ manual/auto, `duration_seconds`,
+`qr_credential_id` (RESTRICT), `note` (manual check-in reason), who checked in/out, correction
+(reason/at/by) and void (reason/at/by) fields.
+CHECKs: check-out ≥ check-in, open visits have no check-out, checked-out visits have a time and
+duration, voids have a reason, QR visits reference a credential, manual visits have a reason.
+**`uq_attendance_records_open_visit`**: unique `(gym_id, member_id) WHERE status = 'checked_in'`,
+so the database rejects a second concurrent check-in. Unique `qr_credential_id` (one visit per
+code). Indexes: `(gym_id, check_in_at)`, `(gym_id, member_id, check_in_at)`, `(subscription_id)`.
+RLS: select/insert/update for the gym; **no DELETE**.
+
+### `attendance_events`
+Append-only history of every change to a visit: `action` ∈ check_in/check_out/auto_close/
+correct/void, actor, reason, `previous` and `changes` (JSONB). RLS: select/insert only.
+
+### `attendance_qr_credentials`
+`token_hash` (SHA-256, unique), `member_id`, `issued_to_user_id`, `created_at`, `expires_at`
+(CHECK after creation), `consumed_at`/`consumed_by_user_id`, `revoked_at` (set when a newer code is
+issued). Raw tokens are never stored. RLS: select/insert/update, plus DELETE only for never-used
+credentials (`consumed_at IS NULL`), which the hourly job purges.
+
+### `attendance_scan_attempts`
+Append-only log of every scan: staff user, `outcome` (checked_in, invalid_qr, qr_expired,
+qr_already_used, member_not_active, membership_not_valid, visit_limit_reached,
+already_checked_in), member and visit when known. RLS: select/insert only.
+
+### Changes to existing tables
+* `gym_memberships.member_id` (FK members, CASCADE): set only for role `member`
+  (CHECK `(role = 'member') = (member_id IS NOT NULL)`). Unique per gym.
+* `staff_invitations`: role may also be `member`, with `member_id` (same CHECK). Member
+  invitations are hidden from the staff invitation list.
+* `member_subscriptions.max_visits`: visit allowance copied from the plan at sale (CHECK > 0 or
+  NULL = unlimited). Backfilled from each subscription's plan by the migration.
+* `notifications.kind` adds `check_in_denied` and `member_inactive`.

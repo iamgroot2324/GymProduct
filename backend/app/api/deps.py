@@ -164,6 +164,13 @@ def require_permission(permission: Permission) -> Callable[..., Awaitable[GymCon
 
 
 GymReader = Annotated[GymContext, Depends(require_permission(Permission.GYM_READ))]
+AttendanceReader = Annotated[GymContext, Depends(require_permission(Permission.ATTENDANCE_READ))]
+AttendanceDesk = Annotated[GymContext, Depends(require_permission(Permission.ATTENDANCE_CHECK_IN))]
+AttendanceManager = Annotated[GymContext, Depends(require_permission(Permission.ATTENDANCE_MANAGE))]
+AttendanceReports = Annotated[
+    GymContext, Depends(require_permission(Permission.ATTENDANCE_REPORTS))
+]
+SelfAttendance = Annotated[GymContext, Depends(require_permission(Permission.SELF_ATTENDANCE))]
 GymEditor = Annotated[GymContext, Depends(require_permission(Permission.GYM_UPDATE))]
 StaffReader = Annotated[GymContext, Depends(require_permission(Permission.STAFF_READ))]
 StaffInviter = Annotated[GymContext, Depends(require_permission(Permission.STAFF_INVITE))]

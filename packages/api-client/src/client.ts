@@ -1,3 +1,18 @@
+import type {
+  AttendanceAnalytics,
+  AttendanceCorrection,
+  AttendanceDetail,
+  AttendanceExportParams,
+  AttendanceListParams,
+  AttendanceRecord,
+  CheckInResult,
+  Eligibility,
+  MemberAppAccess,
+  MemberAppInvite,
+  MemberAttendanceSummary,
+  QrCredential,
+  TodayOverview,
+} from "./attendance-types";
 import { ApiError, apiErrorFromResponse } from "./errors";
 import type {
   GymMember,
@@ -367,6 +382,60 @@ export function createApiClient(options: ApiClientOptions) {
         request<NotificationPreference>("PUT", `${gym(gymId)}/members/${id(memberId)}/notification-preferences`, {
           body: { email_reminders: emailReminders },
         }),
+    },
+    attendance: {
+      /** Validate and consume a member's QR code (server decides eligibility). */
+      scan: (gymId: string, payload: string) =>
+        request<CheckInResult>("POST", `${gym(gymId)}/attendance/scan`, { body: { payload } }),
+      manualCheckIn: (gymId: string, memberId: string, reason: string) =>
+        request<CheckInResult>("POST", `${gym(gymId)}/attendance/check-in`, {
+          body: { member_id: memberId, reason },
+        }),
+      checkOut: (gymId: string, recordId: string, note?: string) =>
+        request<AttendanceRecord>("POST", `${gym(gymId)}/attendance/${id(recordId)}/check-out`, {
+          body: { note: note?.trim() ? note.trim() : null },
+        }),
+      checkOutMember: (gymId: string, memberId: string, note?: string) =>
+        request<AttendanceRecord>("POST", `${gym(gymId)}/attendance/check-out`, {
+          body: { member_id: memberId, note: note?.trim() ? note.trim() : null },
+        }),
+      current: (gymId: string) => request<AttendanceRecord[]>("GET", `${gym(gymId)}/attendance/current`),
+      today: (gymId: string) => request<TodayOverview>("GET", `${gym(gymId)}/attendance/today`),
+      list: (gymId: string, params: AttendanceListParams = {}) =>
+        request<Page<AttendanceRecord>>("GET", `${gym(gymId)}/attendance`, { query: { ...params } }),
+      get: (gymId: string, recordId: string) =>
+        request<AttendanceDetail>("GET", `${gym(gymId)}/attendance/${id(recordId)}`),
+      correct: (gymId: string, recordId: string, body: AttendanceCorrection) =>
+        request<AttendanceRecord>("PATCH", `${gym(gymId)}/attendance/${id(recordId)}`, { body }),
+      void: (gymId: string, recordId: string, reason: string) =>
+        request<AttendanceRecord>("POST", `${gym(gymId)}/attendance/${id(recordId)}/void`, {
+          body: { reason },
+        }),
+      exportCsv: (gymId: string, params: AttendanceExportParams = {}) =>
+        requestBlob(`${gym(gymId)}/attendance/export.csv`, { ...params }),
+      analytics: (gymId: string, range: { date_from?: string; date_to?: string } = {}) =>
+        request<AttendanceAnalytics>("GET", `${gym(gymId)}/attendance/analytics`, { query: { ...range } }),
+      memberSummary: (gymId: string, memberId: string) =>
+        request<MemberAttendanceSummary>("GET", `${gym(gymId)}/members/${id(memberId)}/attendance/summary`),
+      memberEligibility: (gymId: string, memberId: string) =>
+        request<Eligibility>("GET", `${gym(gymId)}/members/${id(memberId)}/eligibility`),
+    },
+    memberApp: {
+      access: (gymId: string, memberId: string) =>
+        request<MemberAppAccess>("GET", `${gym(gymId)}/members/${id(memberId)}/app-access`),
+      invite: (gymId: string, memberId: string) =>
+        request<MemberAppInvite>("POST", `${gym(gymId)}/members/${id(memberId)}/app-access`),
+      revoke: (gymId: string, memberId: string) =>
+        request<void>("DELETE", `${gym(gymId)}/members/${id(memberId)}/app-access`),
+    },
+    /** For member-app logins (role "member"). */
+    me: {
+      attendanceQr: (gymId: string) => request<QrCredential>("POST", `${gym(gymId)}/me/attendance-qr`),
+      eligibility: (gymId: string) => request<Eligibility>("GET", `${gym(gymId)}/me/eligibility`),
+      attendance: (gymId: string, page: PageParams = {}) =>
+        request<Page<AttendanceRecord>>("GET", `${gym(gymId)}/me/attendance`, { query: { ...page } }),
+      attendanceSummary: (gymId: string) =>
+        request<MemberAttendanceSummary>("GET", `${gym(gymId)}/me/attendance/summary`),
     },
     audit: {
       list: (gymId: string, page: PageParams = {}) =>

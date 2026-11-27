@@ -129,6 +129,7 @@ async def _create(
         duration_value=plan.duration_value,
         duration_unit=plan.duration_unit,
         grace_period_days=plan.grace_period_days,
+        max_visits=plan.max_visits,
         start_date=quote.start_date,
         end_date=quote.end_date,
         price=quote.price,

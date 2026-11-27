@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 from app.core.config import Settings
 from app.db.session import create_engine, create_session_factory, set_rls_context
 from app.models import Gym
+from app.services.attendance import auto_close_stale, purge_unused_credentials
 from app.services.email import EmailSender, build_email_sender
 from app.services.gateways import build_gateways
 from app.services.online_payments import reconcile_gym
@@ -83,6 +84,29 @@ async def reconcile_online_payments(
         return await _for_each_gym(
             session_factory, lambda db, gym: reconcile_gym(db, gym=gym, gateways=gateways)
         )
+    finally:
+        if own_engine:
+            await engine.dispose()
+
+
+async def attendance_maintenance(
+    settings: Settings, *, engine: AsyncEngine | None = None
+) -> dict[str, dict[str, int]]:
+    """Close visits left open longer than ATTENDANCE_AUTO_CLOSE_HOURS (without inventing a
+    check-out time) and delete never-used, long-expired QR credentials."""
+    own_engine = engine is None
+    engine = engine or create_engine(settings)
+    session_factory = create_session_factory(engine)
+
+    async def work(db: AsyncSession, gym: Gym) -> dict[str, int]:
+        closed = await auto_close_stale(
+            db, gym_id=gym.id, auto_close_hours=settings.attendance_auto_close_hours
+        )
+        purged = await purge_unused_credentials(db, gym_id=gym.id)
+        return {"auto_closed": closed, "credentials_purged": purged}
+
+    try:
+        return await _for_each_gym(session_factory, work)
     finally:
         if own_engine:
             await engine.dispose()
