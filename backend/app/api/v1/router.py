@@ -3,6 +3,7 @@ from __future__ import annotations
 from fastapi import APIRouter
 
 from app.api.v1.routes import (
+    ai,
     attendance,
     audit,
     auth,
@@ -50,3 +51,4 @@ api_router.include_router(workout_assignments.router)
 api_router.include_router(workout_tracking.router)
 api_router.include_router(training_sessions.router)
 api_router.include_router(inbox.router)
+api_router.include_router(ai.router)

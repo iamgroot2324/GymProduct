@@ -1,6 +1,18 @@
 """ORM models. Importing this package registers every table on `Base.metadata`
 (required by Alembic autogenerate/check)."""
 
+from app.models.ai import (
+    AiConsent,
+    AiConversation,
+    AiConversationStatus,
+    AiFeature,
+    AiGymSettings,
+    AiMessage,
+    AiMessageRole,
+    AiMessageStatus,
+    AiUsageEvent,
+    AiUsageStatus,
+)
 from app.models.attendance import (
     AttendanceEvent,
     AttendanceEventAction,
@@ -79,6 +91,16 @@ from app.models.user import User
 __all__ = [
     "COLLECTED_STATUSES",
     "ONLINE_METHODS",
+    "AiConsent",
+    "AiConversation",
+    "AiConversationStatus",
+    "AiFeature",
+    "AiGymSettings",
+    "AiMessage",
+    "AiMessageRole",
+    "AiMessageStatus",
+    "AiUsageEvent",
+    "AiUsageStatus",
     "AssignmentKind",
     "AssignmentStatus",
     "AttendanceEvent",

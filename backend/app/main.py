@@ -15,6 +15,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from starlette.middleware.cors import CORSMiddleware
 
+from app.ai.providers import build_provider
 from app.api.v1.router import api_router
 from app.core.config import Settings, get_settings
 from app.core.errors import register_exception_handlers
@@ -22,6 +23,7 @@ from app.core.logging import configure_logging
 from app.core.middleware import RequestContextMiddleware
 from app.core.rate_limit import RateLimiter
 from app.db.session import create_engine, create_session_factory
+from app.jobs_dispatch import dispatch_ai_reply
 from app.services.email import build_email_sender
 from app.services.gateways import build_gateways
 
@@ -82,6 +84,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.email_sender = build_email_sender(settings)
         # Gateways are built from environment credentials; tests inject an HTTP transport.
         app.state.gateways = build_gateways(settings, getattr(app.state, "gateway_transport", None))
+        # Milestone 6: the LLM provider (from settings only) and how AI reply jobs are run.
+        app.state.ai_provider = build_provider(settings)
+        if getattr(app.state, "ai_dispatcher", None) is None:
+            app.state.ai_dispatcher = dispatch_ai_reply
         await verify_database_role(engine, settings)
         logger.info("%s API started (environment=%s)", settings.app_name, settings.environment)
         try:

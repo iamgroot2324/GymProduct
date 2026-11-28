@@ -94,6 +94,12 @@ class AuditAction(StrEnum):
     SESSION_BOOKED = "session.booked"
     SESSION_CHANGED = "session.changed"
     SESSION_AVAILABILITY_OVERRIDDEN = "session.availability_overridden"
+    # AI foundation (Milestone 6). Never contains message content.
+    AI_CONSENT_UPDATED = "ai.consent_updated"
+    AI_SETTINGS_UPDATED = "ai.settings_updated"
+    AI_CONVERSATION_DELETED = "ai.conversation_deleted"
+    AI_DATA_DELETED = "ai.data_deleted"
+    AI_REQUEST = "ai.request"
 
 
 class AuditLog(UUIDPrimaryKeyMixin, Base):

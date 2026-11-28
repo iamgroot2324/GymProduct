@@ -20,8 +20,12 @@ def test_permissions_narrow_down_the_hierarchy() -> None:
     assert {Permission.WORKOUTS_MANAGE, Permission.EXERCISES_MANAGE} <= trainer - receptionist
     assert {Permission.PAYMENTS_RECORD, Permission.TRAINERS_READ} <= receptionist - trainer
     assert Permission.SESSIONS_OVERRIDE not in receptionist | trainer
+    # Milestone 6: everyone may use AI (with their own consent); administering it is managerial.
+    assert all(Permission.AI_USE in permissions_for(r) for r in GymRole)
+    assert Permission.AI_ADMIN not in receptionist | trainer | permissions_for("member")
     # Member-app logins see the gym and use their own attendance and workouts/sessions only.
     assert permissions_for("member") == {
+        Permission.AI_USE,
         Permission.GYM_READ,
         Permission.SELF_ATTENDANCE,
         Permission.SELF_WORKOUTS,

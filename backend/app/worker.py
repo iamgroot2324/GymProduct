@@ -43,6 +43,7 @@ celery_app.conf.update(
             "task": "gymnexus.training_notifications",
             "schedule": crontab(minute="*/15"),
         },
+        "ai-maintenance": {"task": "gymnexus.ai_maintenance", "schedule": crontab(minute=35)},
         "attendance-maintenance": {
             "task": "gymnexus.attendance_maintenance",
             "schedule": crontab(minute=20),
@@ -105,3 +106,37 @@ def training_notifications_task() -> dict[str, Any]:
     result = asyncio.run(training_notifications(settings))
     logger.info("Training notifications run for %d gym(s)", len(result))
     return result
+
+
+@celery_app.task(
+    name="gymnexus.ai_generate_reply",
+    autoretry_for=TRANSIENT,
+    retry_backoff=True,
+    max_retries=3,
+)
+def ai_generate_reply_task(gym_id: str, user_id: str, message_id: str) -> bool:
+    import uuid
+
+    from app.ai.providers import AiProviderError
+    from app.jobs import ai_generate_reply
+
+    try:
+        return asyncio.run(
+            ai_generate_reply(
+                settings,
+                gym_id=uuid.UUID(gym_id),
+                user_id=uuid.UUID(user_id),
+                message_id=uuid.UUID(message_id),
+            )
+        )
+    except AiProviderError as exc:  # retryable provider failure (rate limit, timeout, 5xx)
+        raise ai_generate_reply_task.retry(exc=exc, countdown=30) from exc
+
+
+@celery_app.task(
+    name="gymnexus.ai_maintenance", autoretry_for=TRANSIENT, retry_backoff=True, max_retries=5
+)
+def ai_maintenance_task() -> dict[str, Any]:
+    from app.jobs import ai_maintenance
+
+    return asyncio.run(ai_maintenance(settings))

@@ -63,6 +63,7 @@ async def test_full_invitation_flow_assigns_role(client: AsyncClient) -> None:
     assert membership["gym"]["id"] == owner.gym_id
     # Milestone 4 added attendance:read (who is in the gym, visit history) for trainers.
     assert membership["permissions"] == [
+        "ai:use",
         "attendance:read",
         "exercises:manage",
         "exercises:read",

@@ -135,7 +135,7 @@ async def world(client: AsyncClient) -> World:
 async def test_member_qr_check_in_and_single_use(client: AsyncClient, world: World) -> None:
     me_resp = await client.get(f"{API}/auth/me", headers=bearer(world.me.token))
     gym = me_resp.json()["memberships"][0]
-    assert sorted(gym["permissions"]) == ["gym:read", "self:attendance", "self:workouts"]
+    assert sorted(gym["permissions"]) == ["ai:use", "gym:read", "self:attendance", "self:workouts"]
 
     issued = (
         await client.post(url(world.me, "/me/attendance-qr"), headers=bearer(world.me.token))

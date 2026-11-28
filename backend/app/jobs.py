@@ -142,3 +142,56 @@ async def training_notifications(
     finally:
         if own_engine:
             await engine.dispose()
+
+
+async def ai_generate_reply(
+    settings: Settings,
+    *,
+    gym_id: uuid.UUID,
+    user_id: uuid.UUID,
+    message_id: uuid.UUID,
+    engine: AsyncEngine | None = None,
+) -> bool:
+    """Milestone 6: produce the assistant reply for one user message (idempotent). Runs with
+    that gym's and user's RLS context, like the API request that queued it."""
+    from app.ai.providers import build_provider
+    from app.services.ai import generate_reply
+
+    own_engine = engine is None
+    engine = engine or create_engine(settings)
+    session_factory = create_session_factory(engine)
+    try:
+        async with session_factory() as db:
+            await set_rls_context(db, gym_id=gym_id, user_id=user_id)
+            reply = await generate_reply(
+                db,
+                settings=settings,
+                provider=build_provider(settings),
+                gym_id=gym_id,
+                user_id=user_id,
+                message_id=message_id,
+            )
+            return reply is not None
+    finally:
+        if own_engine:
+            await engine.dispose()
+
+
+async def ai_maintenance(
+    settings: Settings, *, engine: AsyncEngine | None = None
+) -> dict[str, dict[str, int]]:
+    """Milestone 6: delete expired temporary AI conversations (users without history consent)."""
+    from app.services.ai import purge_expired
+
+    own_engine = engine is None
+    engine = engine or create_engine(settings)
+    session_factory = create_session_factory(engine)
+
+    async def work(db: AsyncSession, gym: Gym) -> dict[str, int]:
+        return {"conversations_purged": await purge_expired(db)}
+
+    try:
+        return await _for_each_gym(session_factory, work)
+    finally:
+        if own_engine:
+            await engine.dispose()

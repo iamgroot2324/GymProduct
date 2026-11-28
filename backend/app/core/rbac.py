@@ -70,6 +70,12 @@ class Permission(StrEnum):
     SESSIONS_MANAGE = "sessions:manage"  # book, reschedule, cancel, record outcome
     SESSIONS_OVERRIDE = "sessions:override"  # book outside a trainer's availability
     SELF_WORKOUTS = "self:workouts"  # member app: own plans, workout tracking, sessions
+    # AI foundation (Milestone 6). Using AI is personal (own consent, own conversations);
+    # administering it (gym settings, usage and cost reports) is for owners and managers.
+    AI_USE = "ai:use"
+    AI_ADMIN = "ai:admin"
+    # Knowledge base (Milestone 6, Stage 2): upload/approve/delete gym documents.
+    KNOWLEDGE_MANAGE = "knowledge:manage"
 
 
 ROLE_PERMISSIONS: Mapping[GymRole, frozenset[Permission]] = {
@@ -103,6 +109,7 @@ ROLE_PERMISSIONS: Mapping[GymRole, frozenset[Permission]] = {
             Permission.TRAINERS_READ,
             Permission.SESSIONS_READ,
             Permission.SESSIONS_MANAGE,
+            Permission.AI_USE,
         }
     ),
     # Trainers see only what training needs: name, code, status, age/gender, emergency
@@ -121,10 +128,16 @@ ROLE_PERMISSIONS: Mapping[GymRole, frozenset[Permission]] = {
             Permission.WORKOUTS_MANAGE,
             Permission.SESSIONS_READ,
             Permission.SESSIONS_MANAGE,
+            Permission.AI_USE,
         }
     ),
     GymRole.MEMBER: frozenset(
-        {Permission.GYM_READ, Permission.SELF_ATTENDANCE, Permission.SELF_WORKOUTS}
+        {
+            Permission.GYM_READ,
+            Permission.SELF_ATTENDANCE,
+            Permission.SELF_WORKOUTS,
+            Permission.AI_USE,
+        }
     ),
 }
 
