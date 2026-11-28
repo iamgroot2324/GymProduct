@@ -14,6 +14,67 @@ import type {
   TodayOverview,
 } from "./attendance-types";
 import { ApiError, apiErrorFromResponse } from "./errors";
+import type { EmailConsent, InboxNotification } from "./inbox-types";
+import type {
+  AvailableSlots,
+  BookableTrainer,
+  MySession,
+  SessionBookInput,
+  SessionListParams,
+  SessionRescheduleInput,
+  SlotParams,
+  TrainingSession,
+  TrainingSessionDetail,
+} from "./training-session-types";
+import type {
+  ExerciseHistoryPoint,
+  SetRecordInput,
+  WorkoutHistoryParams,
+  WorkoutProgress,
+  WorkoutSession,
+  WorkoutSummary,
+} from "./workout-tracking-types";
+import type {
+  AssignmentCreate,
+  AssignmentListParams,
+  MyAssignment,
+  MyAssignmentDetail,
+  WorkoutAssignment,
+  WorkoutAssignmentDetail,
+} from "./workout-assignment-types";
+import type {
+  PlanContentInput,
+  PlanDayInput,
+  PlanItemInput,
+  PlanVersion,
+  PlanVersionSummary,
+  WorkoutPlan,
+  WorkoutPlanDetail,
+  WorkoutPlanListParams,
+} from "./workout-plan-types";
+import type {
+  Exercise,
+  ExerciseCreate,
+  ExerciseFacets,
+  ExerciseFilters,
+  ExerciseListParams,
+  ExerciseUpdate,
+} from "./exercise-types";
+import type {
+  Availability,
+  AvailabilitySlot,
+  EmploymentStatus,
+  TimeOff,
+  TimeOffCreate,
+  Trainer,
+  TrainerCreate,
+  TrainerDashboard,
+  TrainerInvite,
+  TrainerListParams,
+  TrainerMemberLink,
+  TrainerStatusEvent,
+  TrainerUpdate,
+} from "./trainer-types";
 import type {
   GymMember,
   MemberCreate,
@@ -436,6 +497,258 @@ export function createApiClient(options: ApiClientOptions) {
         request<Page<AttendanceRecord>>("GET", `${gym(gymId)}/me/attendance`, { query: { ...page } }),
       attendanceSummary: (gymId: string) =>
         request<MemberAttendanceSummary>("GET", `${gym(gymId)}/me/attendance/summary`),
+    },
+    exercises: {
+      list: (gymId: string, params: ExerciseListParams = {}) =>
+        request<Page<Exercise>>("GET", `${gym(gymId)}/exercises`, { query: { ...params } }),
+      facets: (gymId: string, filters: Omit<ExerciseFilters, "category"> = {}) =>
+        request<ExerciseFacets>("GET", `${gym(gymId)}/exercises/facets`, { query: { ...filters } }),
+      get: (gymId: string, exerciseId: string) =>
+        request<Exercise>("GET", `${gym(gymId)}/exercises/${id(exerciseId)}`),
+      create: (gymId: string, body: ExerciseCreate) =>
+        request<Exercise>("POST", `${gym(gymId)}/exercises`, { body }),
+      update: (gymId: string, exerciseId: string, body: ExerciseUpdate) =>
+        request<Exercise>("PATCH", `${gym(gymId)}/exercises/${id(exerciseId)}`, { body }),
+      archive: (gymId: string, exerciseId: string) =>
+        request<Exercise>("POST", `${gym(gymId)}/exercises/${id(exerciseId)}/archive`),
+      restore: (gymId: string, exerciseId: string) =>
+        request<Exercise>("POST", `${gym(gymId)}/exercises/${id(exerciseId)}/restore`),
+    },
+    workoutPlans: {
+      list: (gymId: string, params: WorkoutPlanListParams = {}) =>
+        request<Page<WorkoutPlan>>("GET", `${gym(gymId)}/workout-plans`, { query: { ...params } }),
+      get: (gymId: string, planId: string) =>
+        request<WorkoutPlanDetail>("GET", `${gym(gymId)}/workout-plans/${id(planId)}`),
+      create: (gymId: string, body: PlanContentInput) =>
+        request<WorkoutPlanDetail>("POST", `${gym(gymId)}/workout-plans`, { body }),
+      saveDraft: (gymId: string, planId: string, revision: number, content: PlanContentInput) =>
+        request<WorkoutPlanDetail>("PUT", `${gym(gymId)}/workout-plans/${id(planId)}/draft`, {
+          body: { revision, content },
+        }),
+      addDay: (gymId: string, planId: string, revision: number, day: PlanDayInput, position?: number) =>
+        request<WorkoutPlanDetail>("POST", `${gym(gymId)}/workout-plans/${id(planId)}/draft/days`, {
+          body: { revision, day, position },
+        }),
+      removeDay: (gymId: string, planId: string, revision: number, dayKey: string) =>
+        request<WorkoutPlanDetail>("DELETE", `${gym(gymId)}/workout-plans/${id(planId)}/draft/days/${id(dayKey)}`, {
+          query: { revision },
+        }),
+      reorderDays: (gymId: string, planId: string, revision: number, dayKeys: string[]) =>
+        request<WorkoutPlanDetail>("PUT", `${gym(gymId)}/workout-plans/${id(planId)}/draft/days/order`, {
+          body: { revision, day_keys: dayKeys },
+        }),
+      addExercise: (gymId: string, planId: string, revision: number, dayKey: string, item: PlanItemInput, position?: number) =>
+        request<WorkoutPlanDetail>("POST", `${gym(gymId)}/workout-plans/${id(planId)}/draft/days/${id(dayKey)}/exercises`, {
+          body: { revision, item, position },
+        }),
+      updateExercise: (gymId: string, planId: string, revision: number, itemKey: string, item: PlanItemInput) =>
+        request<WorkoutPlanDetail>("PATCH", `${gym(gymId)}/workout-plans/${id(planId)}/draft/exercises/${id(itemKey)}`, {
+          body: { revision, item },
+        }),
+      removeExercise: (gymId: string, planId: string, revision: number, itemKey: string) =>
+        request<WorkoutPlanDetail>("DELETE", `${gym(gymId)}/workout-plans/${id(planId)}/draft/exercises/${id(itemKey)}`, {
+          query: { revision },
+        }),
+      moveExercise: (gymId: string, planId: string, revision: number, itemKey: string, toDayKey: string, position?: number) =>
+        request<WorkoutPlanDetail>("POST", `${gym(gymId)}/workout-plans/${id(planId)}/draft/exercises/${id(itemKey)}/move`, {
+          body: { revision, to_day_key: toDayKey, position },
+        }),
+      publish: (gymId: string, planId: string, revision: number) =>
+        request<WorkoutPlanDetail>("POST", `${gym(gymId)}/workout-plans/${id(planId)}/publish`, { body: { revision } }),
+      newVersion: (gymId: string, planId: string, revision: number) =>
+        request<WorkoutPlanDetail>("POST", `${gym(gymId)}/workout-plans/${id(planId)}/new-version`, { body: { revision } }),
+      discardDraft: (gymId: string, planId: string, revision: number) =>
+        request<WorkoutPlanDetail>("DELETE", `${gym(gymId)}/workout-plans/${id(planId)}/draft`, { query: { revision } }),
+      versions: (gymId: string, planId: string) =>
+        request<PlanVersionSummary[]>("GET", `${gym(gymId)}/workout-plans/${id(planId)}/versions`),
+      version: (gymId: string, planId: string, version: number) =>
+        request<PlanVersion>("GET", `${gym(gymId)}/workout-plans/${id(planId)}/versions/${version}`),
+      duplicate: (gymId: string, planId: string, name?: string) =>
+        request<WorkoutPlanDetail>("POST", `${gym(gymId)}/workout-plans/${id(planId)}/duplicate`, {
+          body: { name: name?.trim() ? name.trim() : null },
+        }),
+      archive: (gymId: string, planId: string) =>
+        request<WorkoutPlanDetail>("POST", `${gym(gymId)}/workout-plans/${id(planId)}/archive`),
+      restore: (gymId: string, planId: string) =>
+        request<WorkoutPlanDetail>("POST", `${gym(gymId)}/workout-plans/${id(planId)}/restore`),
+    },
+    workoutAssignments: {
+      list: (gymId: string, params: AssignmentListParams = {}) =>
+        request<Page<WorkoutAssignment>>("GET", `${gym(gymId)}/workout-assignments`, { query: { ...params } }),
+      get: (gymId: string, assignmentId: string) =>
+        request<WorkoutAssignmentDetail>("GET", `${gym(gymId)}/workout-assignments/${id(assignmentId)}`),
+      create: (gymId: string, body: AssignmentCreate) =>
+        request<WorkoutAssignmentDetail>("POST", `${gym(gymId)}/workout-assignments`, { body }),
+      pause: (gymId: string, assignmentId: string, reason: string) =>
+        request<WorkoutAssignmentDetail>("POST", `${gym(gymId)}/workout-assignments/${id(assignmentId)}/pause`, {
+          body: { reason },
+        }),
+      resume: (gymId: string, assignmentId: string, reason?: string) =>
+        request<WorkoutAssignmentDetail>("POST", `${gym(gymId)}/workout-assignments/${id(assignmentId)}/resume`, {
+          body: { reason: reason?.trim() ? reason.trim() : null },
+        }),
+      end: (gymId: string, assignmentId: string, reason: string) =>
+        request<WorkoutAssignmentDetail>("POST", `${gym(gymId)}/workout-assignments/${id(assignmentId)}/end`, {
+          body: { reason },
+        }),
+      /** Member-app logins: their own assignments. */
+      mine: (gymId: string, page: PageParams = {}) =>
+        request<Page<MyAssignment>>("GET", `${gym(gymId)}/me/workout-assignments`, { query: { ...page } }),
+      myDetail: (gymId: string, assignmentId: string) =>
+        request<MyAssignmentDetail>("GET", `${gym(gymId)}/me/workout-assignments/${id(assignmentId)}`),
+    },
+    workouts: {
+      /** Member-app logins: their own workouts. */
+      start: (gymId: string, assignmentId: string, dayNumber: number) =>
+        request<WorkoutSession>("POST", `${gym(gymId)}/me/workouts`, {
+          body: { assignment_id: assignmentId, day_number: dayNumber },
+        }),
+      /** The workout in progress, or undefined (204) when there is none. */
+      current: (gymId: string) => request<WorkoutSession | undefined>("GET", `${gym(gymId)}/me/workouts/current`),
+      history: (gymId: string, params: WorkoutHistoryParams = {}) =>
+        request<Page<WorkoutSummary>>("GET", `${gym(gymId)}/me/workouts`, { query: { ...params } }),
+      get: (gymId: string, workoutId: string) =>
+        request<WorkoutSession>("GET", `${gym(gymId)}/me/workouts/${id(workoutId)}`),
+      recordSet: (gymId: string, workoutId: string, exerciseLogId: string, setNumber: number, body: SetRecordInput) =>
+        request<WorkoutSession>(
+          "PUT",
+          `${gym(gymId)}/me/workouts/${id(workoutId)}/exercises/${id(exerciseLogId)}/sets/${setNumber}`,
+          { body },
+        ),
+      completeExercise: (gymId: string, workoutId: string, exerciseLogId: string) =>
+        request<WorkoutSession>("POST", `${gym(gymId)}/me/workouts/${id(workoutId)}/exercises/${id(exerciseLogId)}/complete`),
+      skipExercise: (gymId: string, workoutId: string, exerciseLogId: string, reason?: string) =>
+        request<WorkoutSession>("POST", `${gym(gymId)}/me/workouts/${id(workoutId)}/exercises/${id(exerciseLogId)}/skip`, {
+          body: { reason: reason?.trim() ? reason.trim() : null },
+        }),
+      complete: (gymId: string, workoutId: string, notes?: string) =>
+        request<WorkoutSession>("POST", `${gym(gymId)}/me/workouts/${id(workoutId)}/complete`, {
+          body: { notes: notes?.trim() ? notes.trim() : null },
+        }),
+      abandon: (gymId: string, workoutId: string) =>
+        request<WorkoutSession>("POST", `${gym(gymId)}/me/workouts/${id(workoutId)}/abandon`),
+      progress: (gymId: string) => request<WorkoutProgress>("GET", `${gym(gymId)}/me/progress`),
+      exerciseHistory: (gymId: string, exerciseId: string) =>
+        request<ExerciseHistoryPoint[]>("GET", `${gym(gymId)}/me/progress/exercises/${id(exerciseId)}`),
+      /** Staff: a member's records (trainers: linked members only). */
+      memberHistory: (gymId: string, memberId: string, params: WorkoutHistoryParams = {}) =>
+        request<Page<WorkoutSummary>>("GET", `${gym(gymId)}/members/${id(memberId)}/workouts`, { query: { ...params } }),
+      memberWorkout: (gymId: string, memberId: string, workoutId: string) =>
+        request<WorkoutSession>("GET", `${gym(gymId)}/members/${id(memberId)}/workouts/${id(workoutId)}`),
+      memberProgress: (gymId: string, memberId: string) =>
+        request<WorkoutProgress>("GET", `${gym(gymId)}/members/${id(memberId)}/progress`),
+    },
+    trainingSessions: {
+      list: (gymId: string, params: SessionListParams = {}) =>
+        request<Page<TrainingSession>>("GET", `${gym(gymId)}/training-sessions`, { query: { ...params } }),
+      get: (gymId: string, sessionId: string) =>
+        request<TrainingSessionDetail>("GET", `${gym(gymId)}/training-sessions/${id(sessionId)}`),
+      book: (gymId: string, body: SessionBookInput) =>
+        request<TrainingSessionDetail>("POST", `${gym(gymId)}/training-sessions`, { body }),
+      confirm: (gymId: string, sessionId: string) =>
+        request<TrainingSessionDetail>("POST", `${gym(gymId)}/training-sessions/${id(sessionId)}/confirm`),
+      cancel: (gymId: string, sessionId: string, reason: string) =>
+        request<TrainingSessionDetail>("POST", `${gym(gymId)}/training-sessions/${id(sessionId)}/cancel`, {
+          body: { reason },
+        }),
+      reschedule: (gymId: string, sessionId: string, body: SessionRescheduleInput) =>
+        request<TrainingSessionDetail>("POST", `${gym(gymId)}/training-sessions/${id(sessionId)}/reschedule`, { body }),
+      complete: (gymId: string, sessionId: string, notes?: string) =>
+        request<TrainingSessionDetail>("POST", `${gym(gymId)}/training-sessions/${id(sessionId)}/complete`, {
+          body: { notes: notes?.trim() ? notes.trim() : null },
+        }),
+      noShow: (gymId: string, sessionId: string, notes?: string) =>
+        request<TrainingSessionDetail>("POST", `${gym(gymId)}/training-sessions/${id(sessionId)}/no-show`, {
+          body: { notes: notes?.trim() ? notes.trim() : null },
+        }),
+      slots: (gymId: string, params: SlotParams) =>
+        request<AvailableSlots>("GET", `${gym(gymId)}/training-sessions-slots`, { query: { ...params } }),
+      /** Member-app logins. */
+      bookableTrainers: (gymId: string) => request<BookableTrainer[]>("GET", `${gym(gymId)}/me/bookable-trainers`),
+      mine: (gymId: string, params: PageParams & { when?: "upcoming" | "past" | "all" } = {}) =>
+        request<Page<MySession>>("GET", `${gym(gymId)}/me/training-sessions`, { query: { ...params } }),
+      myBook: (gymId: string, body: { trainer_id: string; starts_at: string; duration_minutes?: number; notes?: string | null }) =>
+        request<MySession>("POST", `${gym(gymId)}/me/training-sessions`, { body }),
+      myCancel: (gymId: string, sessionId: string, reason: string) =>
+        request<MySession>("POST", `${gym(gymId)}/me/training-sessions/${id(sessionId)}/cancel`, { body: { reason } }),
+      myReschedule: (gymId: string, sessionId: string, body: { starts_at: string; duration_minutes?: number; reason?: string | null }) =>
+        request<MySession>("POST", `${gym(gymId)}/me/training-sessions/${id(sessionId)}/reschedule`, { body }),
+    },
+    inbox: {
+      list: (gymId: string, params: PageParams & { unread?: boolean } = {}) =>
+        request<Page<InboxNotification>>("GET", `${gym(gymId)}/me/notifications`, { query: { ...params } }),
+      unreadCount: (gymId: string) =>
+        request<{ unread: number }>("GET", `${gym(gymId)}/me/notifications/unread-count`),
+      markRead: (gymId: string, notificationId: string) =>
+        request<InboxNotification>("POST", `${gym(gymId)}/me/notifications/${id(notificationId)}/read`),
+      markAllRead: (gymId: string) => request<void>("POST", `${gym(gymId)}/me/notifications/read-all`),
+      /** Members: their own consent to reminder emails (in-app notifications are always on). */
+      emailConsent: (gymId: string) => request<EmailConsent>("GET", `${gym(gymId)}/me/notification-preferences`),
+      setEmailConsent: (gymId: string, emailReminders: boolean) =>
+        request<EmailConsent>("PUT", `${gym(gymId)}/me/notification-preferences`, {
+          body: { email_reminders: emailReminders },
+        }),
+    },
+    trainers: {
+      list: (gymId: string, params: TrainerListParams = {}) =>
+        request<Page<Trainer>>("GET", `${gym(gymId)}/trainers`, { query: { ...params } }),
+      get: (gymId: string, trainerId: string) =>
+        request<Trainer>("GET", `${gym(gymId)}/trainers/${id(trainerId)}`),
+      create: (gymId: string, body: TrainerCreate) =>
+        request<Trainer>("POST", `${gym(gymId)}/trainers`, { body }),
+      update: (gymId: string, trainerId: string, body: TrainerUpdate) =>
+        request<Trainer>("PATCH", `${gym(gymId)}/trainers/${id(trainerId)}`, { body }),
+      changeStatus: (gymId: string, trainerId: string, status: EmploymentStatus, reason?: string) =>
+        request<Trainer>("POST", `${gym(gymId)}/trainers/${id(trainerId)}/status`, {
+          body: { status, reason: reason?.trim() ? reason.trim() : null },
+        }),
+      statusHistory: (gymId: string, trainerId: string) =>
+        request<TrainerStatusEvent[]>("GET", `${gym(gymId)}/trainers/${id(trainerId)}/status-history`),
+      invite: (gymId: string, trainerId: string) =>
+        request<TrainerInvite>("POST", `${gym(gymId)}/trainers/${id(trainerId)}/invitation`),
+      /** Web: pass a File/Blob. React Native: pass `{ uri, name, type }`. JPEG/PNG/WebP, max 2 MB. */
+      uploadPhoto: (gymId: string, trainerId: string, file: Blob | NativeFile, filename = "photo") => {
+        const form = new FormData();
+        form.append("file", file as Blob, filename);
+        return request<Trainer>("PUT", `${gym(gymId)}/trainers/${id(trainerId)}/photo`, { body: form });
+      },
+      photo: (gymId: string, trainerId: string) => requestBlob(`${gym(gymId)}/trainers/${id(trainerId)}/photo`),
+      deletePhoto: (gymId: string, trainerId: string) =>
+        request<void>("DELETE", `${gym(gymId)}/trainers/${id(trainerId)}/photo`),
+      availability: (gymId: string, trainerId: string) =>
+        request<Availability>("GET", `${gym(gymId)}/trainers/${id(trainerId)}/availability`),
+      setAvailability: (gymId: string, trainerId: string, slots: AvailabilitySlot[]) =>
+        request<Availability>("PUT", `${gym(gymId)}/trainers/${id(trainerId)}/availability`, {
+          body: { slots },
+        }),
+      timeOff: (gymId: string, trainerId: string, includePast = false) =>
+        request<TimeOff[]>("GET", `${gym(gymId)}/trainers/${id(trainerId)}/time-off`, {
+          query: { include_past: includePast },
+        }),
+      addTimeOff: (gymId: string, trainerId: string, body: TimeOffCreate) =>
+        request<TimeOff>("POST", `${gym(gymId)}/trainers/${id(trainerId)}/time-off`, { body }),
+      removeTimeOff: (gymId: string, trainerId: string, timeOffId: string) =>
+        request<void>("DELETE", `${gym(gymId)}/trainers/${id(trainerId)}/time-off/${id(timeOffId)}`),
+      members: (gymId: string, trainerId: string, params: PageParams & { include_ended?: boolean } = {}) =>
+        request<Page<TrainerMemberLink>>("GET", `${gym(gymId)}/trainers/${id(trainerId)}/members`, {
+          query: { ...params },
+        }),
+      linkMember: (gymId: string, trainerId: string, memberId: string) =>
+        request<TrainerMemberLink>("POST", `${gym(gymId)}/trainers/${id(trainerId)}/members`, {
+          body: { member_id: memberId },
+        }),
+      endLink: (gymId: string, trainerId: string, linkId: string, reason: string) =>
+        request<TrainerMemberLink>("POST", `${gym(gymId)}/trainers/${id(trainerId)}/members/${id(linkId)}/end`, {
+          body: { reason },
+        }),
+      memberTrainers: (gymId: string, memberId: string, includeEnded = false) =>
+        request<TrainerMemberLink[]>("GET", `${gym(gymId)}/members/${id(memberId)}/trainers`, {
+          query: { include_ended: includeEnded },
+        }),
+      dashboard: (gymId: string, trainerId: string) =>
+        request<TrainerDashboard>("GET", `${gym(gymId)}/trainers/${id(trainerId)}/dashboard`),
+      /** The signed-in trainer's own profile and dashboard. */
+      mine: (gymId: string) => request<TrainerDashboard>("GET", `${gym(gymId)}/me/trainer`),
     },
     audit: {
       list: (gymId: string, page: PageParams = {}) =>

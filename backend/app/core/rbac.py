@@ -59,6 +59,17 @@ class Permission(StrEnum):
     # Member app: the signed-in member's own QR code, eligibility and visits. Only
     # memberships linked to a member record (role "member") can use these endpoints.
     SELF_ATTENDANCE = "self:attendance"
+    # Trainers and workouts (Milestone 5). Trainers act only on members linked to them.
+    TRAINERS_READ = "trainers:read"  # trainer list, profiles, availability
+    TRAINERS_MANAGE = "trainers:manage"  # create/edit trainers, status, member links
+    EXERCISES_READ = "exercises:read"
+    EXERCISES_MANAGE = "exercises:manage"  # the gym's own exercises
+    WORKOUTS_READ = "workouts:read"  # plans, assignments, progress (trainers: own members)
+    WORKOUTS_MANAGE = "workouts:manage"  # build plans, assign them (trainers: own members)
+    SESSIONS_READ = "sessions:read"  # personal-training schedule (trainers: their own)
+    SESSIONS_MANAGE = "sessions:manage"  # book, reschedule, cancel, record outcome
+    SESSIONS_OVERRIDE = "sessions:override"  # book outside a trainer's availability
+    SELF_WORKOUTS = "self:workouts"  # member app: own plans, workout tracking, sessions
 
 
 ROLE_PERMISSIONS: Mapping[GymRole, frozenset[Permission]] = {
@@ -88,6 +99,10 @@ ROLE_PERMISSIONS: Mapping[GymRole, frozenset[Permission]] = {
             # Runs the front-desk scanner; corrections, voids and reports are for managers.
             Permission.ATTENDANCE_READ,
             Permission.ATTENDANCE_CHECK_IN,
+            # Books personal-training sessions at the desk (within trainer availability).
+            Permission.TRAINERS_READ,
+            Permission.SESSIONS_READ,
+            Permission.SESSIONS_MANAGE,
         }
     ),
     # Trainers see only what training needs: name, code, status, age/gender, emergency
@@ -99,9 +114,18 @@ ROLE_PERMISSIONS: Mapping[GymRole, frozenset[Permission]] = {
             Permission.MEMBERS_READ,
             Permission.PLANS_READ,
             Permission.ATTENDANCE_READ,
+            # Coaching, limited to members linked to the trainer (checked in the services).
+            Permission.EXERCISES_READ,
+            Permission.EXERCISES_MANAGE,
+            Permission.WORKOUTS_READ,
+            Permission.WORKOUTS_MANAGE,
+            Permission.SESSIONS_READ,
+            Permission.SESSIONS_MANAGE,
         }
     ),
-    GymRole.MEMBER: frozenset({Permission.GYM_READ, Permission.SELF_ATTENDANCE}),
+    GymRole.MEMBER: frozenset(
+        {Permission.GYM_READ, Permission.SELF_ATTENDANCE, Permission.SELF_WORKOUTS}
+    ),
 }
 
 # Which roles an actor may invite, assign, change or remove. Owners are never managed

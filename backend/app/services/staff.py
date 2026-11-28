@@ -11,9 +11,10 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.context import RequestMeta
-from app.core.errors import NotFoundError, PermissionDeniedError
+from app.core.errors import ConflictError, NotFoundError, PermissionDeniedError
 from app.core.rbac import GymRole, can_manage
-from app.models import AuditAction, GymMembership, User
+from app.models import AuditAction, EmploymentStatus, GymMembership, MembershipStatus, User
+from app.services import trainers
 from app.services.audit import record_audit_event
 from app.services.tenancy import GymContext
 
@@ -74,6 +75,41 @@ async def update_staff_member(
 ) -> tuple[GymMembership, User]:
     target, user = await _load_manageable_target(db, ctx, membership_id)
     changes: dict[str, Any] = {}
+    # A trainer login linked to a trainer profile follows the profile (Milestone 5): the
+    # profile's employment status decides whether the trainer may sign in and be booked.
+    profile = await trainers.linked_profile(db, target.id)
+    profile_changed = False
+    if profile is not None:
+        active_profile = profile.employment_status == EmploymentStatus.ACTIVE.value
+        if role is not None and role != target.role:
+            if active_profile:
+                raise ConflictError(
+                    "This login belongs to an active trainer profile. Deactivate the trainer "
+                    "profile before changing the role.",
+                    code="trainer_profile_linked",
+                )
+            profile.membership_id = None  # an inactive profile simply loses its login
+            profile_changed = True
+        if (
+            status == MembershipStatus.ACTIVE.value
+            and status != target.status
+            and not active_profile
+        ):
+            raise ConflictError(
+                f"This trainer is {profile.employment_status}. Reactivate them from their "
+                "trainer profile; the login is restored with it.",
+                code="trainer_profile_not_active",
+            )
+        if status == MembershipStatus.SUSPENDED.value and active_profile:
+            await trainers.apply_status(
+                db,
+                ctx=ctx,
+                trainer=profile,
+                status=EmploymentStatus.SUSPENDED,
+                reason="Login suspended from the staff page",
+                meta=meta,
+            )
+            profile_changed = True
     if role is not None and role != target.role:
         if not can_manage(ctx.role, GymRole(role)):
             raise PermissionDeniedError(
@@ -85,6 +121,8 @@ async def update_staff_member(
     if status is not None and status != target.status:
         changes["status"] = {"from": target.status, "to": status}
         target.status = status
+    elif profile_changed:  # apply_status already suspended the login with the profile
+        changes["status"] = {"from": MembershipStatus.ACTIVE.value, "to": target.status}
     if changes:
         record_audit_event(
             db,
@@ -104,6 +142,19 @@ async def remove_staff_member(
     db: AsyncSession, *, ctx: GymContext, membership_id: uuid.UUID, meta: RequestMeta
 ) -> None:
     target, _ = await _load_manageable_target(db, ctx, membership_id)
+    profile = await trainers.linked_profile(db, target.id)
+    if profile is not None:
+        # Removing the login ends the trainer's work here: no bookings without an account.
+        if profile.employment_status != EmploymentStatus.INACTIVE.value:
+            await trainers.apply_status(
+                db,
+                ctx=ctx,
+                trainer=profile,
+                status=EmploymentStatus.INACTIVE,
+                reason="Removed from staff",
+                meta=meta,
+            )
+        profile.membership_id = None
     record_audit_event(
         db,
         action=AuditAction.STAFF_REMOVED,

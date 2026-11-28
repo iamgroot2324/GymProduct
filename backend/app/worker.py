@@ -38,6 +38,11 @@ celery_app.conf.update(
             "task": "gymnexus.reconcile_online_payments",
             "schedule": crontab(minute="*/10"),
         },
+        # Training reminders: deduplicated; every 15 minutes keeps session reminders timely.
+        "training-notifications": {
+            "task": "gymnexus.training_notifications",
+            "schedule": crontab(minute="*/15"),
+        },
         "attendance-maintenance": {
             "task": "gymnexus.attendance_maintenance",
             "schedule": crontab(minute=20),
@@ -85,3 +90,18 @@ def attendance_maintenance_task() -> dict[str, Any]:
     from app.jobs import attendance_maintenance
 
     return asyncio.run(attendance_maintenance(settings))
+
+
+@celery_app.task(
+    name="gymnexus.training_notifications",
+    autoretry_for=TRANSIENT,
+    retry_backoff=True,
+    retry_backoff_max=600,
+    max_retries=5,
+)
+def training_notifications_task() -> dict[str, Any]:
+    from app.jobs import training_notifications
+
+    result = asyncio.run(training_notifications(settings))
+    logger.info("Training notifications run for %d gym(s)", len(result))
+    return result

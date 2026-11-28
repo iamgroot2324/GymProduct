@@ -6,9 +6,11 @@ from app.api.v1.routes import (
     attendance,
     audit,
     auth,
+    exercises,
     finance,
     gyms,
     health,
+    inbox,
     invitations,
     invoices,
     members,
@@ -17,6 +19,11 @@ from app.api.v1.routes import (
     plans,
     staff,
     subscriptions,
+    trainers,
+    training_sessions,
+    workout_assignments,
+    workout_plans,
+    workout_tracking,
 )
 
 api_router = APIRouter()
@@ -36,3 +43,10 @@ api_router.include_router(payments.router)
 api_router.include_router(payments.public_router)
 api_router.include_router(finance.router)
 api_router.include_router(attendance.router)
+api_router.include_router(trainers.router)
+api_router.include_router(exercises.router)
+api_router.include_router(workout_plans.router)
+api_router.include_router(workout_assignments.router)
+api_router.include_router(workout_tracking.router)
+api_router.include_router(training_sessions.router)
+api_router.include_router(inbox.router)

@@ -29,6 +29,23 @@ export default function AppLayout() {
         <Stack.Screen name="attendance/my-visits" options={{ title: "My visits" }} />
         <Stack.Screen name="attendance/scan" options={{ title: "Scan check-in" }} />
         <Stack.Screen name="attendance/current" options={{ title: "In the gym now" }} />
+        <Stack.Screen name="exercises/index" options={{ title: "Exercise library" }} />
+        <Stack.Screen name="exercises/[exerciseId]" options={{ title: "Exercise" }} />
+        <Stack.Screen name="my-workouts/index" options={{ title: "My workout plans" }} />
+        <Stack.Screen name="my-workouts/[assignmentId]" options={{ title: "Workout plan" }} />
+        <Stack.Screen name="workouts/[workoutId]" options={{ title: "Workout" }} />
+        <Stack.Screen name="workouts/history" options={{ title: "Workout history" }} />
+        <Stack.Screen name="sessions/index" options={{ title: "Personal training" }} />
+        <Stack.Screen name="sessions/book" options={{ title: "Book a session" }} />
+        <Stack.Screen name="schedule" options={{ title: "My schedule" }} />
+        <Stack.Screen name="notifications" options={{ title: "Notifications" }} />
+        <Stack.Screen name="session/[sessionId]" options={{ title: "Session" }} />
+        <Stack.Screen name="trainer/index" options={{ title: "My training" }} />
+        <Stack.Screen name="trainer/member/[memberId]" options={{ title: "Member progress" }} />
+        <Stack.Screen name="workouts/progress" options={{ title: "My progress" }} />
+        <Stack.Screen name="workout-plans/index" options={{ title: "Workout plans" }} />
+        <Stack.Screen name="workout-plans/[planId]/index" options={{ title: "Workout plan" }} />
+        <Stack.Screen name="workout-plans/[planId]/day/[dayNumber]" options={{ title: "Workout day" }} />
       </Stack>
     </GymProvider>
   );

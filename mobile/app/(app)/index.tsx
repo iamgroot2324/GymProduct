@@ -1,9 +1,10 @@
 import { describeError, type Membership, ROLE_LABELS } from "@gymnexus/api-client";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import { RefreshControl, StyleSheet, Text, View } from "react-native";
 
 import { useAuth } from "../../src/auth/AuthProvider";
+import { api } from "../../src/auth/session";
 import { Button } from "../../src/components/Button";
 import { ErrorBanner } from "../../src/components/ErrorBanner";
 import { Screen } from "../../src/components/Screen";
@@ -19,6 +20,23 @@ export default function HomeScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [unread, setUnread] = useState(0);
+  const gymId = activeMembership?.gym.id ?? null;
+
+  // Unread notification count, refreshed whenever the home screen is shown.
+  useFocusEffect(
+    useCallback(() => {
+      if (!gymId) return;
+      let active = true;
+      api.inbox.unreadCount(gymId).then(
+        (result) => active && setUnread(result.unread),
+        () => undefined,
+      );
+      return () => {
+        active = false;
+      };
+    }, [gymId]),
+  );
 
   const handleRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -70,10 +88,21 @@ export default function HomeScreen() {
             />
           ) : null}
           <View style={styles.actions}>
+            <Button
+              title={unread > 0 ? `Notifications (${unread} unread)` : "Notifications"}
+              variant={unread > 0 ? "primary" : "secondary"}
+              onPress={() => router.push("/notifications")}
+            />
             {can("self:attendance") && activeMembership.member_id ? (
               <>
                 <Button title="My check-in code" onPress={() => router.push("/attendance/my-code")} />
                 <Button title="My visits" variant="secondary" onPress={() => router.push("/attendance/my-visits")} />
+                {can("self:workouts") ? (
+                  <Button title="My workout plans" variant="secondary" onPress={() => router.push("/my-workouts")} />
+                ) : null}
+                {can("self:workouts") ? (
+                  <Button title="Personal training" variant="secondary" onPress={() => router.push("/sessions")} />
+                ) : null}
               </>
             ) : null}
             {can("attendance:check_in") ? (
@@ -84,6 +113,18 @@ export default function HomeScreen() {
             ) : null}
             {can("members:read") ? (
               <Button title="Members" onPress={() => router.push("/members")} />
+            ) : null}
+            {activeMembership.role === "trainer" ? (
+              <Button title="My training" onPress={() => router.push("/trainer")} />
+            ) : null}
+            {can("sessions:read") ? (
+              <Button title="Training schedule" variant="secondary" onPress={() => router.push("/schedule")} />
+            ) : null}
+            {can("workouts:read") ? (
+              <Button title="Workout plans" variant="secondary" onPress={() => router.push("/workout-plans")} />
+            ) : null}
+            {can("exercises:read") ? (
+              <Button title="Exercise library" variant="secondary" onPress={() => router.push("/exercises")} />
             ) : null}
             {can("plans:read") ? (
               <Button title="Membership plans" variant="secondary" onPress={() => router.push("/plans")} />

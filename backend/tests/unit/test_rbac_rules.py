@@ -12,10 +12,20 @@ def test_permissions_narrow_down_the_hierarchy() -> None:
         permissions_for(role)
         for role in (GymRole.OWNER, GymRole.MANAGER, GymRole.RECEPTIONIST, GymRole.TRAINER)
     )
-    assert trainer < receptionist < manager <= owner
+    assert receptionist < manager <= owner
+    assert trainer < manager
     assert Permission.STAFF_INVITE not in receptionist
-    # Member-app logins (Milestone 4) may only see the gym and use their own attendance.
-    assert permissions_for("member") == {Permission.GYM_READ, Permission.SELF_ATTENDANCE}
+    # Milestone 5: trainers and receptionists have different, non-nested duties - trainers
+    # coach (exercises, workout plans), the front desk handles money and desk bookings.
+    assert {Permission.WORKOUTS_MANAGE, Permission.EXERCISES_MANAGE} <= trainer - receptionist
+    assert {Permission.PAYMENTS_RECORD, Permission.TRAINERS_READ} <= receptionist - trainer
+    assert Permission.SESSIONS_OVERRIDE not in receptionist | trainer
+    # Member-app logins see the gym and use their own attendance and workouts/sessions only.
+    assert permissions_for("member") == {
+        Permission.GYM_READ,
+        Permission.SELF_ATTENDANCE,
+        Permission.SELF_WORKOUTS,
+    }
 
 
 def test_management_hierarchy() -> None:

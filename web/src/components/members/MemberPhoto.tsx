@@ -14,7 +14,9 @@ function initials(name: string): string {
 }
 
 /** Photos require authentication, so they are fetched as blobs and shown via object URLs. */
-export function MemberPhoto({ gymId, memberId, name, hasPhoto, version, editable, onChanged }: {
+export function MemberPhoto({ gymId, memberId, name, hasPhoto, version, editable, onChanged, kind = "member" }: {
+  /** "trainer": `memberId` is a trainer profile id and the trainer photo endpoints are used. */
+  kind?: "member" | "trainer";
   gymId: string;
   memberId: string;
   name: string;
@@ -32,7 +34,7 @@ export function MemberPhoto({ gymId, memberId, name, hasPhoto, version, editable
     if (!hasPhoto) return;
     let objectUrl: string | null = null;
     let active = true;
-    api.members.photo(gymId, memberId).then(
+    (kind === "trainer" ? api.trainers.photo(gymId, memberId) : api.members.photo(gymId, memberId)).then(
       (blob) => {
         if (!active) return;
         objectUrl = URL.createObjectURL(blob);
@@ -44,7 +46,7 @@ export function MemberPhoto({ gymId, memberId, name, hasPhoto, version, editable
       active = false;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [gymId, memberId, hasPhoto, version]);
+  }, [gymId, memberId, hasPhoto, version, kind]);
 
   async function upload(file: File) {
     setError(null);
@@ -54,7 +56,9 @@ export function MemberPhoto({ gymId, memberId, name, hasPhoto, version, editable
     }
     setBusy(true);
     try {
-      await api.members.uploadPhoto(gymId, memberId, file, file.name);
+      await (kind === "trainer"
+        ? api.trainers.uploadPhoto(gymId, memberId, file, file.name)
+        : api.members.uploadPhoto(gymId, memberId, file, file.name));
       onChanged();
     } catch (err) {
       setError(describeError(err));
@@ -67,7 +71,7 @@ export function MemberPhoto({ gymId, memberId, name, hasPhoto, version, editable
     setBusy(true);
     setError(null);
     try {
-      await api.members.removePhoto(gymId, memberId);
+      await (kind === "trainer" ? api.trainers.deletePhoto(gymId, memberId) : api.members.removePhoto(gymId, memberId));
       setUrl(null);
       onChanged();
     } catch (err) {

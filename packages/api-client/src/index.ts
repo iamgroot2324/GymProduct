@@ -1,10 +1,17 @@
 export * from "./attendance-types";
 export * from "./client";
 export * from "./errors";
+export * from "./exercise-types";
 export * from "./finance-types";
+export * from "./inbox-types";
 export * from "./membership-types";
+export * from "./trainer-types";
+export * from "./training-session-types";
 export * from "./types";
 export * from "./validation";
+export * from "./workout-assignment-types";
+export * from "./workout-plan-types";
+export * from "./workout-tracking-types";
 
 import type { GymRole, Membership, Permission, StaffAssignableRole } from "./types";
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { ROLE_LABELS, hasPermission } from "@gymnexus/api-client";
+import { ROLE_LABELS, hasPermission, type Permission } from "@gymnexus/api-client";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
@@ -42,6 +42,16 @@ const PERMISSION_LABELS: Record<string, string> = {
   "attendance:manage": "Correct or void visits",
   "attendance:reports": "Attendance analytics and export",
   "self:attendance": "Your check-in code and visits",
+  "trainers:read": "View trainers",
+  "trainers:manage": "Manage trainers",
+  "exercises:read": "View the exercise library",
+  "exercises:manage": "Manage exercises",
+  "workouts:read": "View workout plans and progress",
+  "workouts:manage": "Build and assign workout plans",
+  "sessions:read": "View training sessions",
+  "sessions:manage": "Book and manage training sessions",
+  "sessions:override": "Book outside trainer availability",
+  "self:workouts": "Your workouts and training sessions",
 };
 
 export default function DashboardOverviewPage() {
@@ -75,6 +85,7 @@ export default function DashboardOverviewPage() {
       </div>
       {gym.error && <Alert tone="error">{gym.error}</Alert>}
       {activeMembership.member_id && gymId && <MemberSelfPanel gymId={gymId} />}
+      <TrainingLinks />
 
       {canSeeMembers && (
         <section aria-label="Member statistics" className="space-y-3">
@@ -158,5 +169,33 @@ function Detail({ label, value }: { label: string; value: ReactNode }) {
       <dt className="text-zinc-500 dark:text-zinc-400">{label}</dt>
       <dd className="mt-0.5 font-medium">{value}</dd>
     </div>
+  );
+}
+
+const QUICK_LINKS: ReadonlyArray<{ href: string; label: string; hint: string; show: (p: (x: Permission) => boolean, role: string) => boolean }> = [
+  { href: "/dashboard/my-workouts", label: "My workouts", hint: "Start or continue today's workout", show: (p, role) => role === "member" && p("self:workouts") },
+  { href: "/dashboard/my-sessions", label: "Personal training", hint: "Book and manage sessions", show: (p, role) => role === "member" && p("self:workouts") },
+  { href: "/dashboard/trainers/me", label: "My training", hint: "Your members and workload", show: (_p, role) => role === "trainer" },
+  { href: "/dashboard/training-sessions", label: "Training schedule", hint: "This week's sessions", show: (p) => p("sessions:read") },
+  { href: "/dashboard/workout-assignments", label: "Workout assignments", hint: "Plans given to members", show: (p) => p("workouts:read") },
+];
+
+/** Shortcuts to the training features this role can use. */
+function TrainingLinks() {
+  const { activeMembership } = useAuth();
+  if (!activeMembership) return null;
+  const can = (permission: Permission) => hasPermission(activeMembership, permission);
+  const links = QUICK_LINKS.filter((link) => link.show(can, activeMembership.role));
+  if (links.length === 0) return null;
+  return (
+    <nav aria-label="Training shortcuts" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      {links.map((link) => (
+        <Link key={link.href} href={link.href}
+          className="rounded-xl border border-zinc-200 bg-white p-4 shadow-sm hover:border-emerald-500 focus-visible:outline-2 focus-visible:outline-emerald-600 dark:border-zinc-800 dark:bg-zinc-900">
+          <span className="block font-semibold">{link.label}</span>
+          <span className="block text-sm text-zinc-600 dark:text-zinc-400">{link.hint}</span>
+        </Link>
+      ))}
+    </nav>
   );
 }

@@ -291,6 +291,11 @@ async def accept_invitation(
         member_id=invitation.member_id,
     )
     db.add(membership)
+    if invitation.role == GymRole.TRAINER.value:
+        from app.services.trainers import link_accepted_invitation
+
+        await db.flush()  # the trainer profile references the new membership
+        await link_accepted_invitation(db, invitation=invitation, membership=membership, meta=meta)
     invitation.status = InvitationStatus.ACCEPTED.value
     invitation.accepted_at = now
     invitation.accepted_by_user_id = user.id

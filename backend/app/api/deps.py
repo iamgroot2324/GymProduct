@@ -201,6 +201,15 @@ InvoicesReader = Annotated[GymContext, Depends(require_permission(Permission.INV
 InvoicesManager = Annotated[GymContext, Depends(require_permission(Permission.INVOICES_MANAGE))]
 FinanceReader = Annotated[GymContext, Depends(require_permission(Permission.FINANCE_READ))]
 FinanceAdmin = Annotated[GymContext, Depends(require_permission(Permission.FINANCE_SETTINGS))]
+TrainersReader = Annotated[GymContext, Depends(require_permission(Permission.TRAINERS_READ))]
+TrainersManager = Annotated[GymContext, Depends(require_permission(Permission.TRAINERS_MANAGE))]
+ExercisesReader = Annotated[GymContext, Depends(require_permission(Permission.EXERCISES_READ))]
+ExercisesManager = Annotated[GymContext, Depends(require_permission(Permission.EXERCISES_MANAGE))]
+WorkoutsReader = Annotated[GymContext, Depends(require_permission(Permission.WORKOUTS_READ))]
+WorkoutsManager = Annotated[GymContext, Depends(require_permission(Permission.WORKOUTS_MANAGE))]
+SelfWorkouts = Annotated[GymContext, Depends(require_permission(Permission.SELF_WORKOUTS))]
+SessionsReader = Annotated[GymContext, Depends(require_permission(Permission.SESSIONS_READ))]
+SessionsManager = Annotated[GymContext, Depends(require_permission(Permission.SESSIONS_MANAGE))]
 NotificationsReader = Annotated[
     GymContext, Depends(require_permission(Permission.NOTIFICATIONS_READ))
 ]

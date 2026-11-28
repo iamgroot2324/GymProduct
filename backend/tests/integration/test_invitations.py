@@ -64,9 +64,15 @@ async def test_full_invitation_flow_assigns_role(client: AsyncClient) -> None:
     # Milestone 4 added attendance:read (who is in the gym, visit history) for trainers.
     assert membership["permissions"] == [
         "attendance:read",
+        "exercises:manage",
+        "exercises:read",
         "gym:read",
         "members:read",
         "plans:read",
+        "sessions:manage",
+        "sessions:read",
+        "workouts:manage",
+        "workouts:read",
     ]
 
     me = (await client.get(f"{API}/auth/me", headers=bearer(invitee["access_token"]))).json()

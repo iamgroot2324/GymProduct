@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import importlib.util
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import AsyncExitStack
 from typing import Any
@@ -13,6 +14,7 @@ from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 from redis.asyncio import Redis
 from sqlalchemy import text
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app.core.config import BACKEND_DIR
 from app.main import create_app
@@ -43,11 +45,29 @@ def migrated_database() -> None:
     command.upgrade(config, "head")
 
 
+def _system_exercise_seed() -> tuple[Any, list[dict[str, Any]]]:
+    """Migration 0005's seed (the single source of the system exercise list)."""
+    path = next((BACKEND_DIR / "alembic" / "versions").glob("*_0005_training_*.py"))
+    spec = importlib.util.spec_from_file_location("_migration_0005", path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.system_exercises_table(), module.SYSTEM_EXERCISES
+
+
+_EXERCISE_TABLE, _SYSTEM_EXERCISES = _system_exercise_seed()
+
+
 @pytest_asyncio.fixture(autouse=True)
 async def clean_state() -> AsyncIterator[None]:
     engine = owner_engine()
     async with engine.begin() as connection:
+        # TRUNCATE ... CASCADE also empties `exercises` (it references gyms), including the
+        # shared system exercises seeded by migration 0005, so they are restored here.
         await connection.execute(text(f"TRUNCATE {', '.join(_TABLES)} CASCADE"))
+        await connection.execute(
+            pg_insert(_EXERCISE_TABLE).values(_SYSTEM_EXERCISES).on_conflict_do_nothing()
+        )
     await engine.dispose()
     redis = Redis.from_url(REDIS_URL)
     await redis.flushdb()

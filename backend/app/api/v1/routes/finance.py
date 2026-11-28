@@ -214,7 +214,13 @@ async def list_notifications(
     unread: bool = False,
     member_id: uuid.UUID | None = None,
 ) -> Page[NotificationOut]:
-    conditions = [Notification.gym_id == ctx.gym.id]
+    # Gym-wide staff inbox: personal notifications (a member's own, or ones addressed to one
+    # staff user - Milestone 5) are not listed here; they appear in /me/notifications.
+    conditions = [
+        Notification.gym_id == ctx.gym.id,
+        Notification.audience == "staff",
+        Notification.recipient_user_id.is_(None),
+    ]
     if channel:
         conditions.append(Notification.channel == channel)
     if unread:
@@ -247,7 +253,10 @@ async def mark_read(
 ) -> NotificationOut:
     note = await db.scalar(
         select(Notification).where(
-            Notification.id == notification_id, Notification.gym_id == ctx.gym.id
+            Notification.id == notification_id,
+            Notification.gym_id == ctx.gym.id,
+            Notification.audience == "staff",
+            Notification.recipient_user_id.is_(None),
         )
     )
     if note is None:

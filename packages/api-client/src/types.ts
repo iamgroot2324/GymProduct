@@ -38,7 +38,17 @@ export type Permission =
   | "attendance:check_in"
   | "attendance:manage"
   | "attendance:reports"
-  | "self:attendance";
+  | "self:attendance"
+  | "trainers:read"
+  | "trainers:manage"
+  | "exercises:read"
+  | "exercises:manage"
+  | "workouts:read"
+  | "workouts:manage"
+  | "sessions:read"
+  | "sessions:manage"
+  | "sessions:override"
+  | "self:workouts";
 export type GymStatus = "active" | "suspended";
 export type MembershipStatus = "active" | "suspended";
 export type InvitationStatus = "pending" | "accepted" | "revoked" | "expired";

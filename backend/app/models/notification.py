@@ -32,6 +32,20 @@ class NotificationKind(StrEnum):
     # Attendance (Milestone 4), staff in-app only.
     CHECK_IN_DENIED = "check_in_denied"  # suspended/expired member tried to check in
     MEMBER_INACTIVE = "member_inactive"  # current membership but no recent visit
+    # Training (Milestone 5)
+    WORKOUT_ASSIGNED = "workout_assigned"
+    WORKOUT_PLAN_UPDATED = "workout_plan_updated"
+    SESSION_BOOKED = "session_booked"
+    SESSION_REMINDER = "session_reminder"  # upcoming session (within 24 hours)
+    SESSION_RESCHEDULED = "session_rescheduled"
+    SESSION_CANCELLED = "session_cancelled"
+    SESSION_MISSED = "session_missed"  # the member did not attend
+    SESSION_UNCONFIRMED = "session_unconfirmed"  # trainer: record the session outcome
+    SESSION_CONFIRMATION_REQUESTED = "session_confirmation_requested"  # trainer: member booked
+    SESSION_CONFIRMED = "session_confirmed"
+    WORKOUT_REMINDER = "workout_reminder"
+    WORKOUT_MISSED = "workout_missed"  # weekly: fewer workouts than the plan's target
+    PAYMENT_RECEIVED = "payment_received"  # member app: payment confirmation
 
 
 class NotificationChannel(StrEnum):
@@ -59,9 +73,16 @@ class Notification(UUIDPrimaryKeyMixin, Base):
         UniqueConstraint("gym_id", "channel", "dedupe_key"),
         Index("ix_notifications_gym_id_created_at", "gym_id", "created_at"),
         Index("ix_notifications_gym_id_status", "gym_id", "status"),
+        # Personal inboxes (Milestone 5): a member's notifications and staff-targeted ones.
+        Index("ix_notifications_gym_id_member_id", "gym_id", "member_id"),
+        Index("ix_notifications_recipient_user_id_created_at", "recipient_user_id", "created_at"),
         CheckConstraint(f"kind IN ({_in(NotificationKind)})", name="kind_valid"),
         CheckConstraint(f"channel IN ({_in(NotificationChannel)})", name="channel_valid"),
         CheckConstraint(f"status IN ({_in(NotificationStatus)})", name="status_valid"),
+        CheckConstraint("audience IN ('staff', 'member')", name="audience_valid"),
+        CheckConstraint(
+            "audience <> 'member' OR member_id IS NOT NULL", name="member_audience_has_member"
+        ),
     )
 
     gym_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("gyms.id", ondelete="CASCADE"))
@@ -79,6 +100,12 @@ class Notification(UUIDPrimaryKeyMixin, Base):
     last_error: Mapped[str | None] = mapped_column(String(300))
     related_type: Mapped[str | None] = mapped_column(String(30))
     related_id: Mapped[uuid.UUID | None]
+    # Milestone 5: "staff" notifications appear in the gym's staff inbox (optionally aimed
+    # at one staff user); "member" notifications appear only in that member's app inbox.
+    audience: Mapped[str] = mapped_column(String(10), default="staff", server_default="staff")
+    recipient_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE")
+    )
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
     sent_at: Mapped[datetime | None]
     read_at: Mapped[datetime | None]

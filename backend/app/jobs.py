@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import logging
 import uuid
+from datetime import datetime
 from typing import Any
 
 import httpx
@@ -18,11 +19,13 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 from app.core.config import Settings
 from app.db.session import create_engine, create_session_factory, set_rls_context
 from app.models import Gym
+from app.services import billing
 from app.services.attendance import auto_close_stale, purge_unused_credentials
 from app.services.email import EmailSender, build_email_sender
 from app.services.gateways import build_gateways
+from app.services.notify import run_training_reminders
 from app.services.online_payments import reconcile_gym
-from app.services.reminders import run_gym_reminders
+from app.services.reminders import _deliver_emails, run_gym_reminders
 
 logger = logging.getLogger(__name__)
 
@@ -104,6 +107,35 @@ async def attendance_maintenance(
         )
         purged = await purge_unused_credentials(db, gym_id=gym.id)
         return {"auto_closed": closed, "credentials_purged": purged}
+
+    try:
+        return await _for_each_gym(session_factory, work)
+    finally:
+        if own_engine:
+            await engine.dispose()
+
+
+async def training_notifications(
+    settings: Settings,
+    *,
+    engine: AsyncEngine | None = None,
+    sender: EmailSender | None = None,
+    now: datetime | None = None,
+) -> dict[str, dict[str, int]]:
+    """Milestone 5 reminders (sessions, attendance outcome, workouts, membership expiry for the
+    member app, payment confirmations), then delivery of pending emails. Deduplicated, so
+    running every few minutes is safe."""
+    own_engine = engine is None
+    engine = engine or create_engine(settings)
+    session_factory = create_session_factory(engine)
+    email_sender = sender if sender is not None else build_email_sender(settings)
+
+    async def work(db: AsyncSession, gym: Gym) -> dict[str, int]:
+        counts = await run_training_reminders(db, gym=gym, now=now)
+        if (await billing.get_settings(db, gym.id)).email_reminders_enabled:
+            counts.update(await _deliver_emails(db, gym, email_sender))
+            await db.commit()
+        return counts
 
     try:
         return await _for_each_gym(session_factory, work)
