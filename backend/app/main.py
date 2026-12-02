@@ -15,7 +15,9 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from starlette.middleware.cors import CORSMiddleware
 
+from app.ai.embeddings import build_embedder
 from app.ai.providers import build_provider
+from app.ai.vector_store import build_vector_store
 from app.api.v1.router import api_router
 from app.core.config import Settings, get_settings
 from app.core.errors import register_exception_handlers
@@ -23,7 +25,7 @@ from app.core.logging import configure_logging
 from app.core.middleware import RequestContextMiddleware
 from app.core.rate_limit import RateLimiter
 from app.db.session import create_engine, create_session_factory
-from app.jobs_dispatch import dispatch_ai_reply
+from app.jobs_dispatch import dispatch_ai_reply, dispatch_knowledge_job
 from app.services.email import build_email_sender
 from app.services.gateways import build_gateways
 
@@ -88,6 +90,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.ai_provider = build_provider(settings)
         if getattr(app.state, "ai_dispatcher", None) is None:
             app.state.ai_dispatcher = dispatch_ai_reply
+        # Milestone 6 Stage 2: knowledge base embeddings + vector store (settings only).
+        app.state.embedder = build_embedder(settings)
+        if getattr(app.state, "vector_store", None) is None:
+            app.state.vector_store = build_vector_store(settings)
+        if getattr(app.state, "knowledge_dispatcher", None) is None:
+            app.state.knowledge_dispatcher = dispatch_knowledge_job
         await verify_database_role(engine, settings)
         logger.info("%s API started (environment=%s)", settings.app_name, settings.environment)
         try:

@@ -100,6 +100,13 @@ class AuditAction(StrEnum):
     AI_CONVERSATION_DELETED = "ai.conversation_deleted"
     AI_DATA_DELETED = "ai.data_deleted"
     AI_REQUEST = "ai.request"
+    # Knowledge base (Milestone 6, Stage 2). Never contains document text.
+    KNOWLEDGE_DOCUMENT_UPLOADED = "knowledge.document_uploaded"
+    KNOWLEDGE_DOCUMENT_APPROVAL_CHANGED = "knowledge.document_approval_changed"
+    KNOWLEDGE_DOCUMENT_REPROCESSED = "knowledge.document_reprocessed"
+    KNOWLEDGE_DOCUMENT_DELETED = "knowledge.document_deleted"
+    # Workout recommendations (Milestone 6, Stage 4). Never contains the note text.
+    TRAINING_RESTRICTIONS_UPDATED = "training.restrictions_updated"
 
 
 class AuditLog(UUIDPrimaryKeyMixin, Base):

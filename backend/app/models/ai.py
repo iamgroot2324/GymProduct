@@ -174,6 +174,12 @@ class AiMessage(UUIDPrimaryKeyMixin, Base):
     safety: Mapped[dict[str, Any]] = mapped_column(
         JSONB, default=dict, server_default=text("'{}'::jsonb")
     )
+    # Fitness coach (Stage 3): knowledge sources the reply cites, and whether the reply used
+    # the member's personal fitness data (only with consent).
+    citations: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSONB, default=list, server_default=text("'[]'::jsonb")
+    )
+    personalized: Mapped[bool] = mapped_column(default=False, server_default=false())
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
 
 

@@ -23,3 +23,5 @@ tzdata==2026.6
 # Official Claude API SDK for the optional AI provider (Milestone 6). Imported lazily: the
 # default AI_PROVIDER=disabled never loads it, and no API key is needed to run the API.
 anthropic==2.14.0
+# PDF text extraction for knowledge base documents (Milestone 6, Stage 2; pure Python).
+pypdf==7.2.0

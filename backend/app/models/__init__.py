@@ -42,6 +42,14 @@ from app.models.finance import (
 from app.models.finance import PaymentStatus as PaymentRecordStatus
 from app.models.gym import Gym, GymStatus
 from app.models.invitation import InvitationStatus, StaffInvitation
+from app.models.knowledge import (
+    KnowledgeAudience,
+    KnowledgeCategory,
+    KnowledgeChunk,
+    KnowledgeDocument,
+    KnowledgeFormat,
+    KnowledgeStatus,
+)
 from app.models.member import Gender, Member, MemberPhoto, MemberStatus
 from app.models.membership import GymMembership, MembershipStatus
 from app.models.notification import (
@@ -53,6 +61,7 @@ from app.models.notification import (
 )
 from app.models.organization import Organization
 from app.models.plan import MembershipPlan
+from app.models.recommendation import MemberTrainingRestriction
 from app.models.subscription import MemberSubscription, PaymentStatus, SubscriptionStatus
 from app.models.training import (
     AssignmentKind,
@@ -131,11 +140,18 @@ __all__ = [
     "Invoice",
     "InvoiceItem",
     "InvoiceStatus",
+    "KnowledgeAudience",
+    "KnowledgeCategory",
+    "KnowledgeChunk",
+    "KnowledgeDocument",
+    "KnowledgeFormat",
+    "KnowledgeStatus",
     "Member",
     "MemberNotificationPreference",
     "MemberPhoto",
     "MemberStatus",
     "MemberSubscription",
+    "MemberTrainingRestriction",
     "MembershipPlan",
     "MembershipStatus",
     "Notification",

@@ -27,3 +27,22 @@ async def dispatch_ai_reply(gym_id: uuid.UUID, user_id: uuid.UUID, message_id: u
         )
     except Exception:  # broker down: the message stays pending; never fail the request
         logger.exception("Could not enqueue AI reply job")
+
+
+async def dispatch_knowledge_job(action: str, gym_id: uuid.UUID, document_id: uuid.UUID) -> None:
+    """Milestone 6 Stage 2: queue document indexing ("process") or vector removal
+    ("delete_vectors"). Best effort like AI replies: if the broker is down the document stays
+    pending (managers can reprocess) and deleted documents' vectors are never returned
+    because retrieval re-checks PostgreSQL."""
+    task = {
+        "process": "gymnexus.knowledge_process_document",
+        "delete_vectors": "gymnexus.knowledge_delete_vectors",
+    }[action]
+    try:
+        from app.worker import celery_app
+
+        await to_thread.run_sync(
+            lambda: celery_app.send_task(task, args=[str(gym_id), str(document_id)])
+        )
+    except Exception:
+        logger.exception("Could not enqueue knowledge job %s", action)

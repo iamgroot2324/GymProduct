@@ -103,6 +103,15 @@ class ConversationOut(BaseModel):
     created_at: datetime
 
 
+class CitationOut(BaseModel):
+    citation: int
+    document_id: uuid.UUID
+    title: str
+    page: int | None
+    section: str | None
+    source: str
+
+
 class MessageOut(BaseModel):
     id: uuid.UUID
     role: Literal["user", "assistant"]
@@ -113,6 +122,16 @@ class MessageOut(BaseModel):
     model: str | None
     created_at: datetime
     disclaimer: str | None = Field(description="Present on AI-generated messages.")
+    advice_type: Literal["general", "personalized"] | None = Field(
+        default=None,
+        description="AI replies only: personalized = used your fitness data (with consent).",
+    )
+    safety_level: str | None = Field(
+        default=None, description="Fitness coach: ok, medical, unsafe or emergency."
+    )
+    citations: list[CitationOut] = Field(
+        default_factory=list, description="Gym knowledge sources the reply cites as [n]."
+    )
 
 
 class ConversationDetailOut(ConversationOut):
@@ -178,6 +197,9 @@ def message_out(m: AiMessage) -> MessageOut:
         model=m.model,
         created_at=m.created_at,
         disclaimer=AI_DISCLAIMER if m.ai_generated else None,
+        advice_type=("personalized" if m.personalized else "general") if m.ai_generated else None,
+        safety_level=(m.safety or {}).get("level"),
+        citations=[CitationOut.model_validate(c) for c in m.citations or []],
     )
 
 

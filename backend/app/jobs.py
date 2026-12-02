@@ -151,6 +151,8 @@ async def ai_generate_reply(
     user_id: uuid.UUID,
     message_id: uuid.UUID,
     engine: AsyncEngine | None = None,
+    embedder: Any = None,
+    store: Any = None,
 ) -> bool:
     """Milestone 6: produce the assistant reply for one user message (idempotent). Runs with
     that gym's and user's RLS context, like the API request that queued it."""
@@ -170,6 +172,8 @@ async def ai_generate_reply(
                 gym_id=gym_id,
                 user_id=user_id,
                 message_id=message_id,
+                embedder=embedder,  # fitness coach retrieval (built from settings if None)
+                store=store,
             )
             return reply is not None
     finally:
@@ -195,3 +199,48 @@ async def ai_maintenance(
     finally:
         if own_engine:
             await engine.dispose()
+
+
+async def knowledge_process_document(
+    settings: Settings,
+    *,
+    gym_id: uuid.UUID,
+    document_id: uuid.UUID,
+    engine: AsyncEngine | None = None,
+    embedder: Any = None,
+    store: Any = None,
+) -> Any:
+    """Milestone 6 Stage 2: extract, chunk, embed and index one knowledge document with that
+    gym's RLS context (idempotent; returns a ProcessOutcome)."""
+    from app.ai.embeddings import build_embedder
+    from app.ai.vector_store import build_vector_store
+    from app.services.knowledge import process_document
+
+    own_engine = engine is None
+    engine = engine or create_engine(settings)
+    session_factory = create_session_factory(engine)
+    try:
+        async with session_factory() as db:
+            await set_rls_context(db, gym_id=gym_id)
+            return await process_document(
+                db,
+                settings=settings,
+                embedder=embedder or build_embedder(settings),
+                store=store or build_vector_store(settings),
+                gym_id=gym_id,
+                document_id=document_id,
+            )
+    finally:
+        if own_engine:
+            await engine.dispose()
+
+
+async def knowledge_delete_vectors(
+    settings: Settings, *, gym_id: uuid.UUID, document_id: uuid.UUID, store: Any = None
+) -> None:
+    """Milestone 6 Stage 2: remove a deleted document's vectors (filtered by gym AND document)."""
+    from app.ai.vector_store import build_vector_store
+
+    await (store or build_vector_store(settings)).delete_document(
+        gym_id=gym_id, document_id=document_id
+    )

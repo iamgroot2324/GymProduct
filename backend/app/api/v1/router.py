@@ -14,16 +14,19 @@ from app.api.v1.routes import (
     inbox,
     invitations,
     invoices,
+    knowledge,
     members,
     onboarding,
     payments,
     plans,
+    progress_predictions,
     staff,
     subscriptions,
     trainers,
     training_sessions,
     workout_assignments,
     workout_plans,
+    workout_recommendations,
     workout_tracking,
 )
 
@@ -52,3 +55,6 @@ api_router.include_router(workout_tracking.router)
 api_router.include_router(training_sessions.router)
 api_router.include_router(inbox.router)
 api_router.include_router(ai.router)
+api_router.include_router(knowledge.router)
+api_router.include_router(workout_recommendations.router)
+api_router.include_router(progress_predictions.router)

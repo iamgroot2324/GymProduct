@@ -140,3 +140,42 @@ def ai_maintenance_task() -> dict[str, Any]:
     from app.jobs import ai_maintenance
 
     return asyncio.run(ai_maintenance(settings))
+
+
+@celery_app.task(
+    name="gymnexus.knowledge_process_document",
+    autoretry_for=TRANSIENT,
+    retry_backoff=True,
+    max_retries=3,
+)
+def knowledge_process_document_task(gym_id: str, document_id: str) -> str:
+    import uuid
+
+    from app.jobs import knowledge_process_document
+
+    outcome = asyncio.run(
+        knowledge_process_document(
+            settings, gym_id=uuid.UUID(gym_id), document_id=uuid.UUID(document_id)
+        )
+    )
+    if outcome.retryable:  # embeddings/Qdrant busy or down; the document is marked failed
+        raise knowledge_process_document_task.retry(countdown=60)
+    return str(outcome.status)
+
+
+@celery_app.task(
+    name="gymnexus.knowledge_delete_vectors",
+    autoretry_for=(*TRANSIENT, Exception),
+    retry_backoff=True,
+    max_retries=8,
+)
+def knowledge_delete_vectors_task(gym_id: str, document_id: str) -> None:
+    import uuid
+
+    from app.jobs import knowledge_delete_vectors
+
+    asyncio.run(
+        knowledge_delete_vectors(
+            settings, gym_id=uuid.UUID(gym_id), document_id=uuid.UUID(document_id)
+        )
+    )

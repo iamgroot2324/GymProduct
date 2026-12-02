@@ -6,8 +6,9 @@ Security & privacy
   AI conversations/messages/consents to their owner, so staff never see members' chats.
 * Nothing works without the user's opt-in AI consent. Without history consent a conversation
   is temporary (expires and is purged). Withdrawing history consent deletes stored history.
-* Only conversation text is sent to the provider - no profile, membership or workout data is
-  added in Stage 1 (`personal_data_used` stays False and is recorded per request).
+* Only conversation text is sent to the provider, except for the fitness coach (Stage 3,
+  app.services.coach), which adds approved gym knowledge and - only with personal-data
+  consent - a few aggregate facts from the member's own records (`personal_data_used`).
 * Every request is checked against per-user and per-gym monthly limits and the rate limiter,
   is recorded as a usage event (no content) and audited as `ai.request` (no content).
 * Token counts and costs are stored only as reported/configured - never estimated otherwise.
@@ -21,11 +22,18 @@ import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import delete, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.ai.coach import (
+    MEDICAL_NOTICE,
+    UNSAFE_OUTPUT_REPLY,
+    cited_sources,
+    reply_is_unsafe,
+    screen_message,
+)
 from app.ai.providers import (
     AiProviderError,
     LlmMessage,
@@ -60,6 +68,9 @@ from app.models import (
 )
 from app.services.audit import record_audit_event
 from app.services.tenancy import GymContext
+
+if TYPE_CHECKING:
+    from app.services.coach import CoachContext
 
 logger = logging.getLogger(__name__)
 
@@ -324,6 +335,7 @@ def record_usage(
     error_code: str | None = None,
     result: LlmResult | None = None,
     cost: Decimal | None = None,
+    personal_data_used: bool = False,
 ) -> AiUsageEvent:
     event = AiUsageEvent(
         id=uuid.uuid4(),
@@ -340,7 +352,7 @@ def record_usage(
         estimated_cost=cost,
         cost_currency="USD" if cost is not None else None,
         latency_ms=result.latency_ms if result else None,
-        personal_data_used=False,
+        personal_data_used=personal_data_used,
         created_at=utcnow(),
     )
     db.add(event)
@@ -574,6 +586,8 @@ async def generate_reply(
     gym_id: uuid.UUID,
     user_id: uuid.UUID,
     message_id: uuid.UUID,
+    embedder: Any = None,
+    store: Any = None,
 ) -> AiMessage | None:
     """Create the assistant reply to one user message. Idempotent: a retried job finds the
     existing reply (unique reply_to_id) and returns it. The caller sets the RLS context to
@@ -627,10 +641,62 @@ async def generate_reply(
         await db.commit()
         return None
 
+    system = system_prompt(feature)
+    coach: CoachContext | None = None
+    level: str | None = None
+    if feature == AiFeature.FITNESS_COACH:
+        from app.services.coach import build_coach_context  # local import: avoids an import cycle
+
+        # Stage 3: safety screening first; emergencies and unsafe requests never reach the
+        # model and get a fixed, safe reply.
+        assessment = screen_message(message.content)
+        level = assessment.level
+        canned = assessment.canned_reply
+        if canned is not None:
+            reply = _store_reply(
+                db,
+                conversation=conversation,
+                message=message,
+                content=canned,
+                provider=SAFETY_PROVIDER,
+                model=None,
+                safety={"level": level},
+            )
+            record_usage(
+                db,
+                gym_id=gym_id,
+                user_id=user_id,
+                conversation_id=conversation.id,
+                feature=feature.value,
+                provider=SAFETY_PROVIDER,
+                model=None,
+                status=AiUsageStatus.REJECTED,
+                error_code=f"safety_{level}",
+            )
+            _audit_request(db, conversation, feature, SAFETY_PROVIDER, None, False, level)
+            await db.commit()
+            return reply
+        coach = await build_coach_context(
+            db,
+            settings=settings,
+            gym_id=gym_id,
+            user_id=user_id,
+            consent=consent,
+            question=message.content,
+            level=assessment.level,
+            embedder=embedder,
+            store=store,
+        )
+        if coach is None:
+            fail("membership_inactive", AiUsageStatus.REJECTED)
+            await db.commit()
+            return None
+        system = coach.system
+
     history = (await messages_of(db, conversation.id))[-settings.ai_context_messages :]
     request = LlmRequest(
         model=eff.model,
-        system=system_prompt(feature),
+        system=system,
         messages=[
             LlmMessage(role="assistant" if m.role == "assistant" else "user", content=m.content)
             for m in history
@@ -663,25 +729,32 @@ async def generate_reply(
         fail("provider_refused" if result.refused else "empty_reply", AiUsageStatus.FAILED, result)
         await db.commit()
         return None
-    now = utcnow()
-    reply = AiMessage(
-        id=uuid.uuid4(),
-        gym_id=gym_id,
-        conversation_id=conversation.id,
-        user_id=user_id,
-        role=AiMessageRole.ASSISTANT.value,
-        content=result.text[:20000],
-        status=AiMessageStatus.COMPLETED.value,
-        ai_generated=True,
-        reply_to_id=message.id,
+    content = result.text.strip()
+    citations: list[dict[str, Any]] = []
+    safety: dict[str, Any] = {}
+    personalized = False
+    if coach is not None:
+        safety = {"level": level, "knowledge": coach.knowledge_status}
+        if reply_is_unsafe(content):
+            # Post-generation check: never show a reply that recommends something unsafe.
+            content = UNSAFE_OUTPUT_REPLY
+            safety["reply_replaced"] = True
+        else:
+            citations = cited_sources(content, coach.passages)
+            personalized = coach.personalized
+        if level == "medical":  # the professional-help notice is always kept
+            content = f"{content}\n\n{MEDICAL_NOTICE}"
+    reply = _store_reply(
+        db,
+        conversation=conversation,
+        message=message,
+        content=content,
         provider=result.provider,
         model=result.model,
-        created_at=now,
+        safety=safety,
+        citations=citations,
+        personalized=personalized,
     )
-    db.add(reply)
-    message.status = AiMessageStatus.REPLIED.value
-    conversation.last_message_at = now
-    conversation.updated_at = now
     record_usage(
         db,
         gym_id=gym_id,
@@ -693,23 +766,79 @@ async def generate_reply(
         status=AiUsageStatus.SUCCEEDED,
         result=result,
         cost=estimate_cost(settings, result),
+        personal_data_used=personalized,
     )
+    _audit_request(db, conversation, feature, result.provider, result.model, personalized, level)
+    await db.commit()
+    return reply
+
+
+SAFETY_PROVIDER = "gymnexus-safety"  # fixed safety replies (no model call)
+
+
+def _store_reply(
+    db: AsyncSession,
+    *,
+    conversation: AiConversation,
+    message: AiMessage,
+    content: str,
+    provider: str,
+    model: str | None,
+    safety: dict[str, Any],
+    citations: list[dict[str, Any]] | None = None,
+    personalized: bool = False,
+) -> AiMessage:
+    now = utcnow()
+    reply = AiMessage(
+        id=uuid.uuid4(),
+        gym_id=conversation.gym_id,
+        conversation_id=conversation.id,
+        user_id=message.user_id,
+        role=AiMessageRole.ASSISTANT.value,
+        content=content[:20000],
+        status=AiMessageStatus.COMPLETED.value,
+        ai_generated=True,
+        reply_to_id=message.id,
+        provider=provider,
+        model=model,
+        safety=safety,
+        citations=citations or [],
+        personalized=personalized,
+        created_at=now,
+    )
+    db.add(reply)
+    message.status = AiMessageStatus.REPLIED.value
+    conversation.last_message_at = now
+    conversation.updated_at = now
+    return reply
+
+
+def _audit_request(
+    db: AsyncSession,
+    conversation: AiConversation,
+    feature: AiFeature,
+    provider: str,
+    model: str | None,
+    personal_data_used: bool,
+    safety_level: str | None,
+) -> None:
+    details: dict[str, Any] = {
+        "feature": feature.value,
+        "provider": provider,
+        "model": model,
+        "personal_data_used": personal_data_used,
+    }
+    if safety_level is not None:
+        details["safety_level"] = safety_level
     record_audit_event(
         db,
         action=AuditAction.AI_REQUEST,
-        actor_user_id=user_id,
-        gym_id=gym_id,
+        actor_user_id=conversation.user_id,
+        gym_id=conversation.gym_id,
         target_type="ai_conversation",
         target_id=conversation.id,
-        details={
-            "feature": feature.value,
-            "provider": result.provider,
-            "model": result.model,
-            "personal_data_used": False,
-        },
+        details=details,
     )
-    await db.commit()
-    return reply
 
 
 async def purge_expired(db: AsyncSession) -> int:
