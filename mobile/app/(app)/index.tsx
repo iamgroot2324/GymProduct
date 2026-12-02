@@ -105,6 +105,9 @@ export default function HomeScreen() {
                 ) : null}
               </>
             ) : null}
+            {can("ai:use") ? (
+              <Button title="AI features" variant="secondary" onPress={() => router.push("/ai")} />
+            ) : null}
             {can("attendance:check_in") ? (
               <Button title="Scan check-in" onPress={() => router.push("/attendance/scan")} />
             ) : null}

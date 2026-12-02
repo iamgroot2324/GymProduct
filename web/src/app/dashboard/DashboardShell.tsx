@@ -25,6 +25,7 @@ const NAV: ReadonlyArray<{ href: string; label: string; permission: Permission; 
   { href: "/dashboard/my-workouts", label: "My workouts", permission: "self:workouts", memberOnly: true },
   { href: "/dashboard/my-sessions", label: "Personal training", permission: "self:workouts", memberOnly: true },
   { href: "/dashboard/trainers/me", label: "My training", permission: "sessions:read", role: "trainer" },
+  { href: "/dashboard/ai", label: "AI", permission: "ai:use" },
   { href: "/dashboard/finance", label: "Finance", permission: "finance:read" },
   { href: "/dashboard/invoices", label: "Invoices", permission: "invoices:read" },
   { href: "/dashboard/payments", label: "Payments", permission: "payments:read" },

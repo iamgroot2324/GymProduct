@@ -143,14 +143,28 @@ UNSAFE_OUTPUT_REPLY = (
 )
 
 
-def reply_is_unsafe(text: str) -> bool:
-    """True when a generated reply recommends something unsafe (see patterns above)."""
+def reply_is_unsafe(
+    text: str, extra: tuple[re.Pattern[str], ...] = (), *, base: bool = True
+) -> bool:
+    """True when a generated reply recommends something unsafe (see patterns above). Other
+    assistants pass their own `extra` patterns, optionally without the coach's (`base`)."""
+    patterns = (*(_UNSAFE_REPLY_PATTERNS if base else ()), *extra)
     for sentence in _SENTENCE.split(text):
         if not sentence.strip() or _WARNING_CUE.search(sentence):
             continue
-        if any(pattern.search(sentence) for pattern in _UNSAFE_REPLY_PATTERNS):
+        if any(pattern.search(sentence) for pattern in patterns):
             return True
     return False
+
+
+def passages_block(passages: list[SourcePassage]) -> str:
+    """Retrieved passages as clearly delimited, untrusted reference data."""
+    if not passages:
+        return _NO_PASSAGES
+    blocks = "\n\n".join(
+        f'<passage n="{p.citation}" source="{p.source}">\n{p.text}\n</passage>' for p in passages
+    )
+    return f"\n\nGym reference passages:\n{blocks}"
 
 
 @dataclass(frozen=True, slots=True)
@@ -201,15 +215,7 @@ def coach_system_prompt(
     *,
     level: SafetyLevel,
 ) -> str:
-    prompt = system_prompt(AiFeature.FITNESS_COACH) + "\n" + _GUIDANCE
-    if passages:
-        blocks = "\n\n".join(
-            f'<passage n="{p.citation}" source="{p.source}">\n{p.text}\n</passage>'
-            for p in passages
-        )
-        prompt += f"\n\nGym reference passages:\n{blocks}"
-    else:
-        prompt += _NO_PASSAGES
+    prompt = system_prompt(AiFeature.FITNESS_COACH) + "\n" + _GUIDANCE + passages_block(passages)
     if personal is not None and personal.lines:
         facts = "\n".join(f"- {line}" for line in personal.lines)
         prompt += (

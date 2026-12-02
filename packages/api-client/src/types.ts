@@ -48,7 +48,10 @@ export type Permission =
   | "sessions:read"
   | "sessions:manage"
   | "sessions:override"
-  | "self:workouts";
+  | "self:workouts"
+  | "ai:use"
+  | "ai:admin"
+  | "knowledge:manage";
 export type GymStatus = "active" | "suspended";
 export type MembershipStatus = "active" | "suspended";
 export type InvitationStatus = "pending" | "accepted" | "revoked" | "expired";

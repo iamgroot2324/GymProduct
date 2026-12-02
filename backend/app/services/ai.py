@@ -34,6 +34,11 @@ from app.ai.coach import (
     reply_is_unsafe,
     screen_message,
 )
+from app.ai.nutrition import (
+    canned_nutrition_reply,
+    finalize_nutrition_reply,
+    screen_nutrition,
+)
 from app.ai.providers import (
     AiProviderError,
     LlmMessage,
@@ -68,6 +73,17 @@ from app.models import (
 )
 from app.services.audit import record_audit_event
 from app.services.tenancy import GymContext
+
+GUIDED_FEATURES = (
+    AiFeature.FITNESS_COACH,
+    AiFeature.NUTRITION,
+    AiFeature.TRAINER_ASSISTANT,
+    AiFeature.BUSINESS_INTELLIGENCE,
+)
+BUSINESS_NOTICE = (
+    "Figures come from your gym's aggregated records; anything described as an estimate is a "
+    "projection, not a guarantee. Check the Business insights dashboard for the source data."
+)
 
 if TYPE_CHECKING:
     from app.services.coach import CoachContext
@@ -644,14 +660,21 @@ async def generate_reply(
     system = system_prompt(feature)
     coach: CoachContext | None = None
     level: str | None = None
-    if feature == AiFeature.FITNESS_COACH:
+    if feature in GUIDED_FEATURES:
         from app.services.coach import build_coach_context  # local import: avoids an import cycle
 
-        # Stage 3: safety screening first; emergencies and unsafe requests never reach the
+        # Stages 3/6: safety screening first; emergencies and unsafe requests never reach the
         # model and get a fixed, safe reply.
-        assessment = screen_message(message.content)
-        level = assessment.level
-        canned = assessment.canned_reply
+        canned: str | None
+        if feature == AiFeature.NUTRITION:
+            level = screen_nutrition(message.content)
+            canned = canned_nutrition_reply(level)
+        elif feature == AiFeature.BUSINESS_INTELLIGENCE:
+            level, canned = "ok", None  # business questions: no health screening needed
+        else:
+            assessment = screen_message(message.content)
+            level = assessment.level
+            canned = assessment.canned_reply
         if canned is not None:
             reply = _store_reply(
                 db,
@@ -683,9 +706,10 @@ async def generate_reply(
             user_id=user_id,
             consent=consent,
             question=message.content,
-            level=assessment.level,
+            level=level,
             embedder=embedder,
             store=store,
+            feature=feature,
         )
         if coach is None:
             fail("membership_inactive", AiUsageStatus.REJECTED)
@@ -735,15 +759,23 @@ async def generate_reply(
     personalized = False
     if coach is not None:
         safety = {"level": level, "knowledge": coach.knowledge_status}
-        if reply_is_unsafe(content):
-            # Post-generation check: never show a reply that recommends something unsafe.
-            content = UNSAFE_OUTPUT_REPLY
+        # Post-generation check: never show a reply that recommends something unsafe.
+        body = content
+        if feature == AiFeature.NUTRITION:
+            content, replaced = finalize_nutrition_reply(body, level or "ok")
+        elif feature == AiFeature.BUSINESS_INTELLIGENCE:
+            replaced = False
+            content = f"{body}\n\n{BUSINESS_NOTICE}"
+        else:
+            replaced = reply_is_unsafe(body)
+            content = UNSAFE_OUTPUT_REPLY if replaced else body
+            if level == "medical":  # the professional-help notice is always kept
+                content = f"{content}\n\n{MEDICAL_NOTICE}"
+        if replaced:
             safety["reply_replaced"] = True
         else:
-            citations = cited_sources(content, coach.passages)
+            citations = cited_sources(body, coach.passages)
             personalized = coach.personalized
-        if level == "medical":  # the professional-help notice is always kept
-            content = f"{content}\n\n{MEDICAL_NOTICE}"
     reply = _store_reply(
         db,
         conversation=conversation,

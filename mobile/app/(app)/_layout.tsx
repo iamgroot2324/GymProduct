@@ -46,6 +46,11 @@ export default function AppLayout() {
         <Stack.Screen name="workout-plans/index" options={{ title: "Workout plans" }} />
         <Stack.Screen name="workout-plans/[planId]/index" options={{ title: "Workout plan" }} />
         <Stack.Screen name="workout-plans/[planId]/day/[dayNumber]" options={{ title: "Workout day" }} />
+        <Stack.Screen name="ai/index" options={{ title: "AI features" }} />
+        <Stack.Screen name="ai/chats" options={{ title: "AI chats" }} />
+        <Stack.Screen name="ai/chat/[conversationId]" options={{ title: "AI chat" }} />
+        <Stack.Screen name="ai/recommendations" options={{ title: "Workout recommendation" }} />
+        <Stack.Screen name="ai/progress" options={{ title: "Progress predictions" }} />
       </Stack>
     </GymProvider>
   );

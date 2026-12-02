@@ -13,6 +13,32 @@ import type {
   QrCredential,
   TodayOverview,
 } from "./attendance-types";
+import type {
+  AiConsent,
+  AiConsentInput,
+  AiConversation,
+  AiConversationDetail,
+  AiFeature,
+  AiMessage,
+  AiMyUsage,
+  AiSettings,
+  AiSettingsInput,
+  AiStatus,
+  BusinessOverview,
+  ExerciseAlternatives,
+  KnowledgeDocument,
+  KnowledgeSearchResult,
+  KnowledgeUpload,
+  NutritionProfile,
+  PlanDraftSuggestion,
+  PlanSuggestionInput,
+  ProgressPrediction,
+  RecommendationInput,
+  TrainerMemberSummary,
+  TrainerRoster,
+  TrainingRestrictions,
+  WorkoutRecommendation,
+} from "./ai-types";
 import { ApiError, apiErrorFromResponse } from "./errors";
 import type { EmailConsent, InboxNotification } from "./inbox-types";
 import type {
@@ -749,6 +775,112 @@ export function createApiClient(options: ApiClientOptions) {
         request<TrainerDashboard>("GET", `${gym(gymId)}/trainers/${id(trainerId)}/dashboard`),
       /** The signed-in trainer's own profile and dashboard. */
       mine: (gymId: string) => request<TrainerDashboard>("GET", `${gym(gymId)}/me/trainer`),
+    },
+    // --- Milestone 6: AI ---------------------------------------------------------------
+    ai: {
+      status: (gymId: string) => request<AiStatus>("GET", `${gym(gymId)}/ai/status`),
+      consent: (gymId: string) => request<AiConsent>("GET", `${gym(gymId)}/me/ai/consent`),
+      setConsent: (gymId: string, body: AiConsentInput) =>
+        request<AiConsent>("PUT", `${gym(gymId)}/me/ai/consent`, { body }),
+      myUsage: (gymId: string) => request<AiMyUsage>("GET", `${gym(gymId)}/me/ai/usage`),
+      deleteMyData: (gymId: string) => request<void>("DELETE", `${gym(gymId)}/me/ai/data`),
+      conversations: (gymId: string, params: PageParams & { status?: "active" | "archived" } = {}) =>
+        request<Page<AiConversation>>("GET", `${gym(gymId)}/me/ai/conversations`, { query: { ...params } }),
+      createConversation: (gymId: string, feature: AiFeature, title?: string) =>
+        request<AiConversation>("POST", `${gym(gymId)}/me/ai/conversations`, {
+          body: title ? { feature, title } : { feature },
+        }),
+      conversation: (gymId: string, conversationId: string) =>
+        request<AiConversationDetail>("GET", `${gym(gymId)}/me/ai/conversations/${id(conversationId)}`),
+      setConversationStatus: (gymId: string, conversationId: string, status: "active" | "archived") =>
+        request<AiConversation>("PATCH", `${gym(gymId)}/me/ai/conversations/${id(conversationId)}`, {
+          body: { status },
+        }),
+      deleteConversation: (gymId: string, conversationId: string) =>
+        request<void>("DELETE", `${gym(gymId)}/me/ai/conversations/${id(conversationId)}`),
+      sendMessage: (gymId: string, conversationId: string, content: string, requestReply = true) =>
+        request<AiMessage>("POST", `${gym(gymId)}/me/ai/conversations/${id(conversationId)}/messages`, {
+          body: { content, request_reply: requestReply },
+        }),
+      settings: (gymId: string) => request<AiSettings>("GET", `${gym(gymId)}/ai/settings`),
+      updateSettings: (gymId: string, body: AiSettingsInput) =>
+        request<AiSettings>("PATCH", `${gym(gymId)}/ai/settings`, { body }),
+      nutritionProfile: (gymId: string) =>
+        request<NutritionProfile>("GET", `${gym(gymId)}/me/ai/nutrition-profile`),
+      saveNutritionProfile: (gymId: string, body: Omit<NutritionProfile, "updated_at">) =>
+        request<NutritionProfile>("PUT", `${gym(gymId)}/me/ai/nutrition-profile`, { body }),
+      deleteNutritionProfile: (gymId: string) =>
+        request<void>("DELETE", `${gym(gymId)}/me/ai/nutrition-profile`),
+    },
+    knowledge: {
+      list: (gymId: string, params: PageParams & { status?: string; category?: string } = {}) =>
+        request<Page<KnowledgeDocument>>("GET", `${gym(gymId)}/knowledge/documents`, { query: { ...params } }),
+      upload: (gymId: string, input: KnowledgeUpload) => {
+        const form = new FormData();
+        form.append("file", input.file as Blob, input.filename);
+        form.append("title", input.title);
+        form.append("category", input.category);
+        form.append("audience", input.audience);
+        form.append("confirm_no_personal_data", String(input.confirm_no_personal_data));
+        return request<KnowledgeDocument>("POST", `${gym(gymId)}/knowledge/documents`, { body: form });
+      },
+      setApproval: (gymId: string, documentId: string, approved: boolean) =>
+        request<KnowledgeDocument>("PUT", `${gym(gymId)}/knowledge/documents/${id(documentId)}/approval`, {
+          body: { approved },
+        }),
+      reprocess: (gymId: string, documentId: string) =>
+        request<KnowledgeDocument>("POST", `${gym(gymId)}/knowledge/documents/${id(documentId)}/reprocess`),
+      remove: (gymId: string, documentId: string) =>
+        request<void>("DELETE", `${gym(gymId)}/knowledge/documents/${id(documentId)}`),
+      search: (gymId: string, query: string, limit = 5) =>
+        request<KnowledgeSearchResult>("POST", `${gym(gymId)}/knowledge/search`, { body: { query, limit } }),
+    },
+    recommendations: {
+      mine: (gymId: string, body: RecommendationInput) =>
+        request<WorkoutRecommendation>("POST", `${gym(gymId)}/me/workout-recommendations`, { body }),
+      forMember: (gymId: string, memberId: string, body: RecommendationInput) =>
+        request<WorkoutRecommendation>("POST", `${gym(gymId)}/members/${id(memberId)}/workout-recommendations`, {
+          body,
+        }),
+      myAlternatives: (gymId: string, exerciseId: string, availableEquipment: string[] | null) =>
+        request<ExerciseAlternatives>("POST", `${gym(gymId)}/me/exercise-alternatives`, {
+          body: { exercise_id: exerciseId, available_equipment: availableEquipment },
+        }),
+      myRestrictions: (gymId: string) =>
+        request<TrainingRestrictions>("GET", `${gym(gymId)}/me/training-restrictions`),
+      memberRestrictions: (gymId: string, memberId: string) =>
+        request<TrainingRestrictions>("GET", `${gym(gymId)}/members/${id(memberId)}/training-restrictions`),
+      setMemberRestrictions: (gymId: string, memberId: string, body: Omit<TrainingRestrictions, "updated_at">) =>
+        request<TrainingRestrictions>("PUT", `${gym(gymId)}/members/${id(memberId)}/training-restrictions`, {
+          body,
+        }),
+    },
+    progress: {
+      mine: (gymId: string, horizonWeeks = 4) =>
+        request<ProgressPrediction>("GET", `${gym(gymId)}/me/progress-predictions`, {
+          query: { horizon_weeks: horizonWeeks },
+        }),
+      forMember: (gymId: string, memberId: string, horizonWeeks = 4) =>
+        request<ProgressPrediction>("GET", `${gym(gymId)}/members/${id(memberId)}/progress-predictions`, {
+          query: { horizon_weeks: horizonWeeks },
+        }),
+    },
+    trainerAssistant: {
+      report: (gymId: string) => request<TrainerRoster>("GET", `${gym(gymId)}/trainer-assistant/report`),
+      memberSummary: (gymId: string, memberId: string) =>
+        request<TrainerMemberSummary>("GET", `${gym(gymId)}/trainer-assistant/members/${id(memberId)}/summary`),
+      suggestPlan: (gymId: string, body: PlanSuggestionInput, memberId?: string) =>
+        request<PlanDraftSuggestion>(
+          "POST",
+          memberId
+            ? `${gym(gymId)}/trainer-assistant/members/${id(memberId)}/plan-suggestions`
+            : `${gym(gymId)}/trainer-assistant/plan-suggestions`,
+          { body },
+        ),
+    },
+    business: {
+      overview: (gymId: string, months = 6) =>
+        request<BusinessOverview>("GET", `${gym(gymId)}/ai/business/overview`, { query: { months } }),
     },
     audit: {
       list: (gymId: string, page: PageParams = {}) =>

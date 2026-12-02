@@ -59,6 +59,7 @@ from app.models.notification import (
     NotificationKind,
     NotificationStatus,
 )
+from app.models.nutrition import AiNutritionProfile
 from app.models.organization import Organization
 from app.models.plan import MembershipPlan
 from app.models.recommendation import MemberTrainingRestriction
@@ -108,6 +109,7 @@ __all__ = [
     "AiMessage",
     "AiMessageRole",
     "AiMessageStatus",
+    "AiNutritionProfile",
     "AiUsageEvent",
     "AiUsageStatus",
     "AssignmentKind",

@@ -7,6 +7,7 @@ from app.api.v1.routes import (
     attendance,
     audit,
     auth,
+    business,
     exercises,
     finance,
     gyms,
@@ -16,12 +17,14 @@ from app.api.v1.routes import (
     invoices,
     knowledge,
     members,
+    nutrition,
     onboarding,
     payments,
     plans,
     progress_predictions,
     staff,
     subscriptions,
+    trainer_assistant,
     trainers,
     training_sessions,
     workout_assignments,
@@ -58,3 +61,6 @@ api_router.include_router(ai.router)
 api_router.include_router(knowledge.router)
 api_router.include_router(workout_recommendations.router)
 api_router.include_router(progress_predictions.router)
+api_router.include_router(nutrition.router)
+api_router.include_router(trainer_assistant.router)
+api_router.include_router(business.router)

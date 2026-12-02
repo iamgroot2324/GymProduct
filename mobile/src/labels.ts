@@ -42,4 +42,7 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   "sessions:manage": "Book and manage training sessions",
   "sessions:override": "Book outside trainer availability",
   "self:workouts": "My workouts and training sessions",
+  "ai:use": "Use AI features",
+  "ai:admin": "Manage AI settings and business insights",
+  "knowledge:manage": "Manage the AI knowledge base",
 };

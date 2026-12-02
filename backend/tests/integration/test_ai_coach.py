@@ -105,6 +105,11 @@ class Coach:
 
 @pytest.fixture
 async def coach(make_api: ApiFactory) -> Coach:
+    return await make_coach(make_api)
+
+
+async def make_coach(make_api: ApiFactory) -> Coach:
+    """Coach/nutrition test harness (also used by the Stage 6 nutrition tests)."""
     app, client = await make_api(
         ai_provider="fake",
         embedding_provider="fake",

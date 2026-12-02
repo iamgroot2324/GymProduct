@@ -100,6 +100,7 @@ class AuditAction(StrEnum):
     AI_CONVERSATION_DELETED = "ai.conversation_deleted"
     AI_DATA_DELETED = "ai.data_deleted"
     AI_REQUEST = "ai.request"
+    AI_NUTRITION_PROFILE_UPDATED = "ai.nutrition_profile_updated"  # no field values
     # Knowledge base (Milestone 6, Stage 2). Never contains document text.
     KNOWLEDGE_DOCUMENT_UPLOADED = "knowledge.document_uploaded"
     KNOWLEDGE_DOCUMENT_APPROVAL_CHANGED = "knowledge.document_approval_changed"
